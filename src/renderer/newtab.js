@@ -1,6 +1,8 @@
 'use strict';
 
 const api = window.adwa;
+const i18n = window.AdwaI18n;
+const t = (key, params) => i18n.t(key, params);
 
 const els = {
   greeting: document.getElementById('greeting'),
@@ -8,7 +10,6 @@ const els = {
   searchBox: document.getElementById('searchBox'),
   input: document.getElementById('q'),
   go: document.getElementById('go'),
-  engine: document.getElementById('engine'),
   engineFoot: document.getElementById('engineFoot'),
   quickSection: document.getElementById('quickSection'),
   quickGrid: document.getElementById('quickGrid'),
@@ -45,7 +46,7 @@ function colorClass(host) {
 
 function setClock() {
   const now = new Date();
-  els.clock.textContent = now.toLocaleTimeString('ru-RU', {
+  els.clock.textContent = now.toLocaleTimeString(i18n.bcp47, {
     hour: '2-digit',
     minute: '2-digit'
   });
@@ -93,7 +94,7 @@ function renderQuick(items) {
 }
 
 function prettyHost(host) {
-  return host || 'Сайт';
+  return host || t('newtab.site');
 }
 
 function renderRecent(items) {
@@ -163,10 +164,11 @@ async function load() {
   if (!data) return;
 
   if (data.greeting) els.greeting.textContent = data.greeting;
-  if (data.searchEngine) {
-    els.engine.textContent = data.searchEngine;
-    els.engineFoot.textContent = 'Chromium';
-  }
+  // The engine name goes through the hint template, which carries the markup.
+  i18n.apply();
+  const engineNode = document.getElementById('engine');
+  if (engineNode && data.searchEngine) engineNode.textContent = data.searchEngine;
+  els.engineFoot.textContent = 'Chromium';
 
   const topSites = (data.topSites || []).slice();
   const recent = data.recent || [];

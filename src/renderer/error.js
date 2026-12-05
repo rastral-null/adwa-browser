@@ -1,6 +1,8 @@
 'use strict';
 
 const api = window.adwa;
+const i18n = window.AdwaI18n;
+const t = (key, params) => i18n.t(key, params);
 const params = new URLSearchParams(location.search);
 const errorId = params.get('id');
 
@@ -14,16 +16,7 @@ const els = {
   code: document.getElementById('code')
 };
 
-const MESSAGES = {
-  '-105': 'Не удалось найти сайт. Проверьте адрес — возможно, в нём опечатка.',
-  '-106': 'Нет подключения к интернету. Проверьте Wi-Fi или мобильную сеть.',
-  '-102': 'Сайт отклонил подключение. Возможно, он временно недоступен.',
-  '-118': 'Превышено время ожидания. Сайт слишком долго не отвечает.',
-  '-7': 'Не удалось установить соединение с сайтом.',
-  '-109': 'Не удалось найти адрес сервера.',
-  '-21': 'Соединение было неожиданно закрыто.',
-  '-324': 'Сайт вернул пустой ответ.'
-};
+const CODES = ['-105', '-106', '-102', '-118', '-7', '-109', '-21', '-324'];
 
 let info = null;
 
@@ -37,18 +30,20 @@ function esc(value) {
 }
 
 function describe(info) {
-  if (!info) return 'Проверьте адрес и подключение к интернету.';
-  if (MESSAGES[String(info.code)]) return MESSAGES[String(info.code)];
+  const generic = t('error.generic');
+  if (!info) return generic;
+  if (CODES.includes(String(info.code))) return t(`error.${info.code}`);
   const text = String(info.description || '');
-  if (/DNS|NAME_NOT_RESOLVED/i.test(text)) return MESSAGES['-105'];
-  if (/INTERNET_DISCONNECTED/i.test(text)) return MESSAGES['-106'];
-  if (/CONNECTION_REFUSED/i.test(text)) return MESSAGES['-102'];
-  if (/TIMED_OUT/i.test(text)) return MESSAGES['-118'];
-  if (/CERT/i.test(text)) return 'Проблема с сертификатом безопасности сайта.';
-  return 'Проверьте адрес и подключение к интернету.';
+  if (/DNS|NAME_NOT_RESOLVED/i.test(text)) return t('error.-105');
+  if (/INTERNET_DISCONNECTED/i.test(text)) return t('error.-106');
+  if (/CONNECTION_REFUSED/i.test(text)) return t('error.-102');
+  if (/TIMED_OUT/i.test(text)) return t('error.-118');
+  if (/CERT/i.test(text)) return t('error.cert');
+  return generic;
 }
 
 function render() {
+  i18n.apply();
   els.artIcon.innerHTML = window.icon('globe');
   els.description.textContent = describe(info);
   if (info && info.url) {

@@ -11,7 +11,9 @@ const SETTINGS_DEFAULTS = {
   historyEnabled: true,
   suggestions: true,
   mobileSite: true,
-  restoreTabs: true
+  restoreTabs: true,
+  // '' follows the system language; otherwise one of src/main/i18n.js SUPPORTED.
+  uiLanguage: ''
 };
 
 class Settings {

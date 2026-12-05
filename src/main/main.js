@@ -17,7 +17,16 @@ const {
 } = require('electron');
 
 const { Settings, History, Bookmarks } = require('./library');
-const { TabManager, NEWTAB_URL } = require('./tabs');
+const {
+  TabManager,
+  NEWTAB_URL,
+  setUiLocale,
+  getUiLocale,
+  localeQuery,
+  unitLabels
+} = require('./tabs');
+const { pickLocale, localeFromArgv, engineName, LANGUAGE_NAMES } = require('./i18n');
+const { t: tr } = require('./messages');
 const {
   SEARCH_ENGINES,
   normalizeInput,
@@ -31,6 +40,17 @@ const {
 const { JsonStore } = require('./store');
 
 const RENDERER_DIR = path.join(__dirname, '..', 'renderer');
+
+// UI strings follow the system language, with an explicit --lang= override
+// (handy for testing and for launching in another language).
+function resolveLocale() {
+  const saved = settings?.get('uiLanguage');
+  const forced = localeFromArgv() || process.env.ADWA_LANG || saved;
+  if (forced) return pickLocale([forced]);
+  return pickLocale(app.getPreferredSystemLanguages());
+}
+
+const t = (key, params) => tr(getUiLocale(), key, params);
 const CHROME_PRELOAD = path.join(__dirname, '..', 'preload', 'chrome.js');
 const PRIVATE_PARTITION = 'adwa-private';
 const isWayland = !!(process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === 'wayland');
@@ -95,7 +115,15 @@ function applyTheme(value) {
   nativeTheme.themeSource = value === 'light' || value === 'dark' ? value : 'system';
 }
 
+// Language forced by --lang=, ADWA_LANG or the Settings choice; '' = follow the system.
+function languageOverride() {
+  const saved = settings?.get('uiLanguage');
+  const forced = localeFromArgv() || process.env.ADWA_LANG || saved;
+  return forced ? pickLocale([forced]) : '';
+}
+
 function createWindow() {
+  const localeOverride = languageOverride();
   const primary = screen.getPrimaryDisplay();
   const fullscreen = !process.env.ADWA_WINDOWED;
   const width = Math.min(primary.size.width, 560);
@@ -124,9 +152,13 @@ function createWindow() {
 
   mainWindow.setMenuBarVisibility(false);
   Menu.setApplicationMenu(null);
-  // In screenshot mode the window is shown as soon as the DOM is ready (a
-  // hidden window never paints); otherwise ready-to-show below handles it.
-  mainWindow.loadFile(path.join(RENDERER_DIR, 'index.html'));
+  // A saved language override rides along in the URL so the first paint is
+  // already translated. Keyboard focus lives in the page view, not the chrome,
+  // so an in-place location.replace() would never run: the URL must be right
+  // from the start. ready-to-show below waits for the first paint either way.
+  mainWindow.loadFile(path.join(RENDERER_DIR, 'index.html'), {
+    query: localeOverride ? { langOverride: localeOverride } : {}
+  });
 
   mainWindow.webContents.on('console-message', (event, level, message) => {
     if (level >= 1) console.log('[ui]', message);
@@ -210,11 +242,18 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // swapped, before its first frame is committed. Give it a few chances.
 async function captureWithRetry(target, attempts = 10) {
   let page = null;
+  let lastError = null;
   for (let i = 0; i < attempts; i++) {
-    page = await target.capturePage().catch(() => null);
+    // A dying renderer throws instead of returning an empty image; remember
+    // the reason so the failure message is not swallowed.
+    page = await target.capturePage().catch((err) => {
+      lastError = err;
+      return null;
+    });
     if (page && !page.isEmpty()) return page;
     await sleep(250);
   }
+  if (lastError) console.error('capture failed:', lastError.message);
   return null;
 }
 
@@ -418,11 +457,14 @@ function setupSession(ses) {
       record.doneAt = Date.now();
       notifyDownloads();
       broadcast('toast', {
-        text: state === 'completed' ? `Скачано: ${filename}` : `Загрузка не удалась: ${filename}`
+        text:
+          state === 'completed'
+            ? t('download.done', { name: filename })
+            : t('download.failed', { name: filename })
       });
     });
     notifyDownloads();
-    broadcast('toast', { text: `Загрузка: ${filename}` });
+    broadcast('toast', { text: t('download.start', { name: filename }) });
   });
 }
 
@@ -443,7 +485,7 @@ function serializableDownloads() {
   return [...downloads.values()]
     .map(({ record }) => ({
       ...record,
-      sizeLabel: record.totalBytes ? formatBytes(record.totalBytes) : '',
+      sizeLabel: record.totalBytes ? formatBytes(record.totalBytes, unitLabels(), t('bytes.zero')) : '',
       progress: record.totalBytes ? record.receivedBytes / record.totalBytes : 0
     }))
     .sort((a, b) => b.startedAt - a.startedAt);
@@ -513,18 +555,24 @@ function newtabData(sender) {
     })),
     bookmarks: bookmarks.items.slice(0, 8),
     recent: history.list('', 5),
-    searchEngine: engine.name,
+    searchEngine: engineName(settings.get('searchEngine'), getUiLocale()),
     greeting: greetingText(),
+    locale: getUiLocale(),
+    language: getUiLocale(),
     private: false
   };
 }
 
+function getPreferredLanguages() {
+  return app.getPreferredSystemLanguages();
+}
+
 function greetingText() {
   const hour = new Date().getHours();
-  if (hour < 5) return 'Доброй ночи';
-  if (hour < 12) return 'Доброе утро';
-  if (hour < 18) return 'Добрый день';
-  return 'Добрый вечер';
+  if (hour < 5) return t('greeting.night');
+  if (hour < 12) return t('greeting.morning');
+  if (hour < 18) return t('greeting.day');
+  return t('greeting.evening');
 }
 
 function registerIpc() {
@@ -611,7 +659,7 @@ function registerIpc() {
     const tab = tabs.active;
     const url = payload.url || (tab && isHttp(tab.url) ? tab.url : '');
     if (!url) return false;
-    const added = bookmarks.toggle(url, payload.title || tab?.title || prettyUrl(url), tab?.favicon || '');
+    const added = bookmarks.toggle(url, payload.title || tab?.title || prettyUrl(url, { t }), tab?.favicon || '');
     notifyState();
     return added;
   });
@@ -632,7 +680,8 @@ function registerIpc() {
       'historyEnabled',
       'suggestions',
       'mobileSite',
-      'restoreTabs'
+      'restoreTabs',
+      'uiLanguage'
     ]);
     if (!allowed.has(payload.key)) return settings.all();
     settings.set(payload.key, payload.value);
@@ -641,6 +690,9 @@ function registerIpc() {
       mainWindow?.setBackgroundColor(windowBackground());
     }
     if (payload.key === 'adblock') applyAdblock();
+    if (payload.key === 'uiLanguage') {
+      setUiLocale(resolveLocale());
+    }
     broadcast('settings', settings.all());
     notifyState();
     return settings.all();
@@ -668,7 +720,7 @@ function registerIpc() {
       seen.add(entry.url);
       results.push({
         type: 'history',
-        title: entry.title || prettyUrl(entry.url),
+        title: entry.title || prettyUrl(entry.url, { t }),
         url: entry.url
       });
     }
@@ -715,7 +767,7 @@ function registerIpc() {
       const isUrl = isHttp(direct) && !direct.includes('/search?') && !direct.includes('/?q=');
       results.unshift({
         type: isUrl ? 'url' : 'search',
-        title: isUrl ? direct : `Искать «${query}»`,
+        title: isUrl ? direct : t('suggest.search', { query }),
         url: direct,
         primary: true
       });
@@ -823,6 +875,9 @@ function appInfo() {
   return {
     name: 'Adwa',
     version: app.getVersion(),
+    locale: getUiLocale(),
+    languages: getPreferredLanguages(),
+    languageNames: LANGUAGE_NAMES,
     electron: process.versions.electron,
     chrome: process.versions.chrome,
     node: process.versions.node,
@@ -834,6 +889,9 @@ function appInfo() {
 }
 
 app.whenReady().then(() => {
+  setUiLocale(resolveLocale());
+  // Translate Chromium's own UI (dialogs, menus) to the same language.
+  app.commandLine.appendSwitch('lang', getUiLocale());
   settings = new Settings(userDataPath());
   if (process.env.ADWA_THEME) settings.set('theme', process.env.ADWA_THEME);
   history = new History(userDataPath());

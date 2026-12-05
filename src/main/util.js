@@ -12,7 +12,7 @@ const SEARCH_ENGINES = {
     suggest: null
   },
   yandex: {
-    name: 'Яндекс',
+    name: 'Yandex',
     url: 'https://yandex.ru/search/?text=%s',
     suggest: null
   },
@@ -68,13 +68,13 @@ function searchUrl(query, engine = 'duckduckgo') {
   return selected.url.replace('%s', encodeURIComponent(query));
 }
 
-function prettyUrl(url) {
+function prettyUrl(url, { t = (key) => key } = {}) {
   if (!url) return '';
   if (url.startsWith('file://')) {
     if (url.includes('/newtab.html')) return '';
-    if (url.includes('/reader.html')) return 'Режим чтения';
-    if (url.includes('/error.html')) return 'Ошибка';
-    return 'Локальная страница';
+    if (url.includes('/reader.html')) return t('reader.title');
+    if (url.includes('/error.html')) return t('error.title');
+    return t('page.local');
   }
   try {
     const u = new URL(url);
@@ -99,9 +99,9 @@ function isHttp(url) {
   return /^https?:\/\//i.test(url || '');
 }
 
-function formatBytes(bytes) {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 Б';
-  const units = ['Б', 'КБ', 'МБ', 'ГБ'];
+function formatBytes(bytes, units = ['B', 'KB', 'MB', 'GB'], zero = '0 B') {
+  if (!Number.isFinite(bytes) || bytes <= 0) return zero;
+  units = units && units.length === 4 ? units : ['B', 'KB', 'MB', 'GB'];
   const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
   const value = bytes / 1024 ** i;
   return `${value >= 10 || i === 0 ? Math.round(value) : value.toFixed(1)} ${units[i]}`;

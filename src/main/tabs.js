@@ -12,6 +12,9 @@ const {
   prettyUrl
 } = require('./util');
 
+const { t: tr, unitLabels } = require('./messages');
+const { pickLocale } = require('./i18n');
+
 const RENDERER_DIR = path.join(__dirname, '..', 'renderer');
 const PAGE_PRELOAD = path.join(__dirname, '..', 'preload', 'page.js');
 const NEWTAB_PATH = path.join(RENDERER_DIR, 'newtab.html');
@@ -19,6 +22,20 @@ const NEWTAB_URL = pathToFileURL(NEWTAB_PATH).href;
 const READER_PATH = path.join(RENDERER_DIR, 'reader.html');
 const ERROR_PATH = path.join(RENDERER_DIR, 'error.html');
 const PRIVATE_PARTITION = 'adwa-private';
+
+// Locale of the app UI, decided once in main.js from the system languages.
+let uiLocale = 'en';
+
+function setUiLocale(locale) {
+  uiLocale = pickLocale([locale]);
+}
+
+const t = (key, params) => tr(uiLocale, key, params);
+
+// Query string for internal pages: they translate themselves with it.
+function localeQuery(extra = {}) {
+  return { ...extra, lang: uiLocale };
+}
 
 class TabManager {
   constructor(options) {
@@ -61,7 +78,7 @@ class TabManager {
 
   create({ url = NEWTAB_URL, private: isPrivate = false, activate = true, desktop = null } = {}) {
     if (this.order.length >= this.maxTabs) {
-      this.onEvent('toast', { text: 'Слишком много вкладок' });
+      this.onEvent('toast', { text: t('tab.tooMany') });
       return null;
     }
 
@@ -117,11 +134,11 @@ class TabManager {
 
   async load(tab, url) {
     if (!url || url === NEWTAB_URL || url === 'adwa:newtab') {
-      tab.title = 'Новая вкладка';
+      tab.title = t('tab.new');
       tab.url = NEWTAB_URL;
       tab.favicon = '';
       try {
-        await tab.wc.loadFile(NEWTAB_PATH);
+        await tab.wc.loadFile(NEWTAB_PATH, { query: localeQuery() });
       } catch (err) {
         console.error('newtab load failed', err);
       }
@@ -223,7 +240,7 @@ class TabManager {
       this.showError(tab, {
         url: tab.url,
         code: 0,
-        description: details.reason === 'killed' ? 'Страница остановлена' : 'Процесс страницы упал'
+        description: details.reason === 'killed' ? t('tab.killed') : t('tab.crashed')
       });
     });
 
@@ -485,7 +502,7 @@ class TabManager {
     this.applyUa(tab);
     tab.wc.reload();
     this.onEvent('toast', {
-      text: tab.desktop ? 'Версия для компьютера' : 'Мобильная версия'
+      text: tab.desktop ? t('desktop.on') : t('desktop.off')
     });
     this.emitState();
   }
@@ -512,7 +529,7 @@ class TabManager {
     const tab = this.active;
     if (!tab || !isHttp(tab.url)) return;
     let article = null;
-    this.onEvent('toast', { text: 'Готовим режим чтения…' });
+    this.onEvent('toast', { text: t('reader.loading') });
     if (tab.url.startsWith('file://') && tab.url.includes('/reader.html')) {
       // Already in reader mode: the tab keeps the original address.
       if (tab.originalUrl) tab.url = tab.originalUrl;
@@ -560,7 +577,7 @@ class TabManager {
     }
 
     if (!article) {
-      this.onEvent('toast', { text: 'Не удалось открыть режим чтения' });
+      this.onEvent('toast', { text: t('reader.failed') });
       return;
     }
 
@@ -578,7 +595,7 @@ class TabManager {
     }
     tab.originalUrl = tab.url;
     tab.url = article.url || tab.url;
-    await tab.wc.loadFile(READER_PATH, { query: { id } });
+    await tab.wc.loadFile(READER_PATH, { query: localeQuery({ id }) });
     this.emitState();
   }
 
@@ -587,12 +604,12 @@ class TabManager {
     this.errorStore.set(id, info);
     setTimeout(() => this.errorStore.delete(id), 10 * 60 * 1000);
     if (info && info.url) {
-      tab.title = hostOf(info.url) || 'Ошибка';
+      tab.title = hostOf(info.url) || t('error.title');
       tab.url = info.url;
     }
     tab.errorUrl = info && info.url ? info.url : '';
     tab.wc
-      .loadFile(ERROR_PATH, { query: { id } })
+      .loadFile(ERROR_PATH, { query: localeQuery({ id }) })
       .then(() => {
         tab.errorUrl = '';
         this.emitState();
@@ -626,28 +643,28 @@ class TabManager {
 
     if (params.linkURL) {
       add({
-        label: 'Открыть в новой вкладке',
+        label: t('menu.openNewTab'),
         click: () => this.create({ url: params.linkURL, activate: true })
       });
       add({
-        label: 'Копировать ссылку',
+        label: t('menu.copyLink'),
         click: () => clipboard.writeText(params.linkURL)
       });
       sep();
     }
     if (params.mediaType === 'image' && params.srcURL) {
-      add({ label: 'Открыть изображение', click: () => this.create({ url: params.srcURL }) });
-      add({ label: 'Скопировать изображение', click: () => tab.wc.copyImageAt(params.x, params.y) });
+      add({ label: t('menu.openImage'), click: () => this.create({ url: params.srcURL }) });
+      add({ label: t('menu.copyImage'), click: () => tab.wc.copyImageAt(params.x, params.y) });
       add({
-        label: 'Сохранить изображение',
+        label: t('menu.saveImage'),
         click: () => tab.wc.downloadURL(params.srcURL)
       });
       sep();
     }
     if (params.selectionText) {
-      add({ label: 'Копировать', role: 'copy' });
+      add({ label: t('menu.copy'), role: 'copy' });
       add({
-        label: 'Искать в интернете',
+        label: t('menu.searchWeb'),
         click: () => {
           const { searchUrl } = require('./util');
           this.create({ url: searchUrl(params.selectionText, this.settings.get('searchEngine')) });
@@ -656,15 +673,15 @@ class TabManager {
       sep();
     }
     if (params.isEditable) {
-      add({ label: 'Вставить', role: 'paste' });
-      add({ label: 'Выделить всё', role: 'selectAll' });
+      add({ label: t('menu.paste'), role: 'paste' });
+      add({ label: t('menu.selectAll'), role: 'selectAll' });
       sep();
     }
-    add({ label: 'Назад', enabled: tab.canGoBack, click: () => this.goBack() });
-    add({ label: 'Вперёд', enabled: tab.canGoForward, click: () => this.goForward() });
-    add({ label: 'Обновить', click: () => tab.wc.reload() });
+    add({ label: t('menu.back'), enabled: tab.canGoBack, click: () => this.goBack() });
+    add({ label: t('menu.forward'), enabled: tab.canGoForward, click: () => this.goForward() });
+    add({ label: t('menu.reload'), click: () => tab.wc.reload() });
     sep();
-    add({ label: 'Найти на странице', click: () => this.onEvent('open-find') });
+    add({ label: t('menu.find'), click: () => this.onEvent('open-find') });
 
     Menu.buildFromTemplate(items).popup({ window: this.win });
   }
@@ -690,9 +707,9 @@ class TabManager {
       fullscreen: this.mediaFullscreen,
       tabs: this.list().map((tab) => ({
         id: tab.id,
-        title: tab.title || prettyUrl(tab.url) || 'Новая вкладка',
+        title: tab.title || prettyUrl(tab.url, { t }) || t('tab.new'),
         url: tab.url,
-        displayUrl: prettyUrl(tab.url),
+        displayUrl: prettyUrl(tab.url, { t }),
         favicon: tab.favicon,
         private: tab.private,
         loading: tab.loading,
@@ -709,4 +726,15 @@ class TabManager {
   }
 }
 
-module.exports = { TabManager, NEWTAB_URL, NEWTAB_PATH, READER_PATH, ERROR_PATH };
+module.exports = {
+  TabManager,
+  NEWTAB_URL,
+  NEWTAB_PATH,
+  READER_PATH,
+  ERROR_PATH,
+  setUiLocale,
+  getUiLocale: () => uiLocale,
+  t,
+  localeQuery,
+  unitLabels: () => unitLabels(uiLocale)
+};

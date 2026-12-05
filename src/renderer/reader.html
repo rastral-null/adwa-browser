@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -7,7 +7,7 @@
       content="default-src 'self'; img-src 'self' data: http: https:; style-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Режим чтения</title>
+    <title data-i18n-title="reader.mode">Reader mode</title>
     <link rel="stylesheet" href="reader.css" />
   </head>
   <body>
@@ -21,15 +21,16 @@
       <article id="content" class="content"></article>
       <footer id="foot" class="foot" hidden>
         <div class="end-mark"><span></span></div>
-        <button id="original" class="primary-btn" type="button">Читать на сайте</button>
+        <button id="original" class="primary-btn" type="button"data-i18n="reader.original">Read on site</button>
       </footer>
       <div id="error" class="error" hidden>
         <div class="error-icon" id="errorIcon"></div>
-        <div class="error-title">Не удалось извлечь статью</div>
-        <div class="error-text">Попробуйте открыть страницу в обычном режиме</div>
-        <button id="originalError" class="primary-btn" type="button">Открыть страницу</button>
+        <div class="error-title" data-i18n="reader.failedTitle">Couldn’t extract the article</div>
+        <div class="error-text" data-i18n="reader.failedText">Try opening the page in normal mode</div>
+        <button id="originalError" class="primary-btn" type="button"data-i18n="reader.openPage">Open page</button>
       </div>
     </main>
+    <script src="i18n.js"></script>
     <script src="icons.js"></script>
     <script src="reader.js"></script>
   </body>

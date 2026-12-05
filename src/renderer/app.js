@@ -1,14 +1,19 @@
 'use strict';
 
 const api = window.adwa;
+const i18n = window.AdwaI18n;
+const t = (key, params) => i18n.t(key, params);
 
 const ENGINES = {
   duckduckgo: 'DuckDuckGo',
   google: 'Google',
-  yandex: 'Яндекс',
+  yandex: 'Yandex',
   bing: 'Bing',
   startpage: 'Startpage'
 };
+
+// Search engines keep their brand names; a few have a local spelling.
+const ENGINE_LOCAL_NAMES = { yandex: { ru: 'Яндекс' } };
 
 const state = {
   tabs: [],
@@ -45,15 +50,6 @@ function esc(value) {
     .replace(/'/g, '&#39;');
 }
 
-function plural(n, one, few, many) {
-  const value = Math.abs(n) % 100;
-  const last = value % 10;
-  if (value > 10 && value < 20) return many;
-  if (last > 1 && last < 5) return few;
-  if (last === 1) return one;
-  return many;
-}
-
 function activeTab() {
   return state.tabs.find((tab) => tab.id === state.activeId) || state.tabs[0] || null;
 }
@@ -81,26 +77,8 @@ function hostOf(url) {
   }
 }
 
-function formatTime(timestamp) {
-  const date = new Date(timestamp);
-  const now = new Date();
-  const sameDay = date.toDateString() === now.toDateString();
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  const isYesterday = date.toDateString() === yesterday.toDateString();
-  const time = date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-  if (sameDay) return `Сегодня, ${time}`;
-  if (isYesterday) return `Вчера, ${time}`;
-  return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
-}
-
-function formatBytes(bytes) {
-  if (!bytes) return '';
-  const units = ['Б', 'КБ', 'МБ', 'ГБ'];
-  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
-  const value = bytes / 1024 ** i;
-  return `${value >= 10 || i === 0 ? Math.round(value) : value.toFixed(1)} ${units[i]}`;
-}
+const formatTime = (timestamp) => i18n.formatTime(timestamp);
+const formatBytes = (bytes) => i18n.formatBytes(bytes);
 
 function setMetaTheme() {
   const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -171,6 +149,7 @@ function cacheEls() {
 }
 
 function bindStatic() {
+  i18n.apply();
   els.findIcon.innerHTML = icon('search');
   els.findPrev.innerHTML = icon('back');
   els.findNext.innerHTML = icon('forward');
@@ -306,6 +285,11 @@ function bindStatic() {
     const select = event.target.closest('[data-key]');
     if (select && select.tagName === 'SELECT') {
       api.invoke('settings:set', { key: select.dataset.key, value: select.value });
+      // Switching the interface language reloads the chrome, so keep the
+      // settings sheet open across that reload.
+      if (select.dataset.key === 'uiLanguage') {
+        sessionStorage.setItem('adwa:reopen', 'settings');
+      }
     }
   });
 
@@ -359,6 +343,17 @@ function subscribe() {
 
   api.on('settings', (next) => {
     state.settings = next || {};
+    const forced = state.settings.uiLanguage;
+    if (forced && forced !== i18n.locale) {
+      // The interface language changed: reload the chrome in the new locale.
+      // The chrome itself has no focused input (focus lives in the page view),
+      // so this runs reliably; the settings sheet reopens after the reload.
+      const url = new URL(location.href);
+      url.searchParams.set('langOverride', forced);
+      sessionStorage.setItem('adwa:reopen', 'settings');
+      location.replace(url.href);
+      return;
+    }
     renderChrome();
     if (state.overlay === 'settings') renderSettings();
   });
@@ -423,9 +418,19 @@ async function init() {
       state.settings = data.settings || {};
       state.downloads = data.downloads || [];
       state.info = data.info;
+      // An explicit language override (--lang=xx or ADWA_LANG) is relayed by
+      // the main process; normally the system language already matches.
+      // The main process already opened this window in the saved language
+      // (see createWindow), so only a mismatch after a settings change needs
+      // a reload, and that path is handled by the 'settings' event below.
       applySettings();
       renderChrome();
       measure();
+      // A language switch reloads the chrome; restore what was open.
+      if (sessionStorage.getItem('adwa:reopen') === 'settings') {
+        sessionStorage.removeItem('adwa:reopen');
+        openSettings();
+      }
     }
   } catch (err) {
     console.error('init failed', err);
@@ -476,18 +481,18 @@ function renderChrome() {
   }
 
   if (isNew) {
-    els.omniTitle.textContent = 'Поиск или адрес';
+    els.omniTitle.textContent = t('chrome.searchOrAddress');
     els.omniTitle.classList.add('placeholder');
   } else if (tab.isReader) {
-    els.omniTitle.textContent = hostOf(tab.originalUrl || tab.url) || 'Режим чтения';
+    els.omniTitle.textContent = hostOf(tab.originalUrl || tab.url) || t('reader.mode');
     els.omniTitle.classList.remove('placeholder');
   } else {
-    els.omniTitle.textContent = tab.displayUrl || tab.title || 'Страница';
+    els.omniTitle.textContent = tab.displayUrl || tab.title || t('chrome.page');
     els.omniTitle.classList.remove('placeholder');
   }
 
   els.reloadBtn.innerHTML = tab && tab.loading ? icon('stop') : icon('reload');
-  els.reloadBtn.setAttribute('aria-label', tab && tab.loading ? 'Остановить' : 'Обновить');
+  els.reloadBtn.setAttribute('aria-label', tab && tab.loading ? t('chrome.stop') : t('chrome.reload'));
 
   if (tab && tab.media) {
     els.omniBadge.hidden = false;
@@ -611,7 +616,8 @@ function updateOmniClear() {
 }
 
 function engineName() {
-  return ENGINES[state.settings.searchEngine] || ENGINES.duckduckgo;
+  const key = state.settings.searchEngine;
+  return ENGINE_LOCAL_NAMES[key]?.[i18n.locale] || ENGINES[key] || ENGINES.duckduckgo;
 }
 
 async function openOmni() {
@@ -666,21 +672,23 @@ function renderSuggestions(items, query) {
     els.suggestions.innerHTML = `
       <div class="empty-state">
         <div class="empty-icon">${icon('search')}</div>
-        <div class="empty-title">${query ? 'Ничего не найдено' : 'Введите запрос или адрес'}</div>
-        <div class="empty-text">${query ? 'Проверьте написание или нажмите Enter' : 'Например, gnome.org или «погода»'}</div>
+        <div class="empty-title">${query ? t('omni.noResults') : t('omni.empty')}</div>
+        <div class="empty-text">${query ? t('omni.noResultsHint') : t('omni.emptyHint')}</div>
       </div>`;
     return;
   }
   const rows = [];
   els.suggestions.innerHTML =
-    (!query ? '<div class="section-label">Недавние</div>' : '') +
+    (!query ? `<div class="section-label">${esc(t('omni.recent'))}</div>` : '') +
     items
       .map((item, index) => {
         const iconName =
           item.type === 'url' ? 'globe' : item.type === 'search' ? 'search' : 'history';
         const iconClass = item.type === 'url' ? 'url' : item.type === 'search' ? 'search' : '';
         const sub =
-          item.type === 'history' || item.type === 'url' ? prettyUrl(item.url) || item.url : 'Поиск в интернете';
+          item.type === 'history' || item.type === 'url'
+            ? prettyUrl(item.url) || item.url
+            : t('omni.webSearch');
         // Remote autocomplete often repeats the typed query; keep only the
         // "search for it" row in that case instead of echoing it back.
         const title = String(item.title || '');
@@ -729,7 +737,7 @@ async function openTabs() {
 function renderTabsGrid() {
   const tab = activeTab();
   if (tab) state.backdrop = state.thumbs[tab.id] || state.backdrop;
-  els.tabsMeta.textContent = `${state.tabs.length} ${plural(state.tabs.length, 'вкладка', 'вкладки', 'вкладок')}`;
+  els.tabsMeta.textContent = t('tabs.count', { count: state.tabs.length });
   if (!state.tabs.length) {
     els.tabsGrid.innerHTML = '';
     return;
@@ -742,10 +750,10 @@ function renderTabsGrid() {
       <button class="tab-card ${t.id === state.activeId ? 'active' : ''} ${t.private ? 'private' : ''}" type="button" data-tab-id="${t.id}" style="animation-delay: ${Math.min(index, 8) * 34}ms">
         <span class="tab-frame">
           ${thumb ? `<img class="tab-thumb" src="${thumb}" alt="" />` : `<span class="tab-fallback">${t.private ? icon('mask', 'fallback-mask') : letter}</span>`}
-          ${t.private ? `<span class="tab-private-badge">${icon('mask')}Приватная</span>` : ''}
+          ${tab.private ? `<span class="tab-private-badge">${icon('mask')}${esc(t('tabs.privateBadge'))}</span>` : ''}
           <span class="tab-top">
-            ${t.id === state.activeId ? `<span class="tab-check" aria-label="Текущая вкладка">${icon('check')}</span>` : ''}
-            <span class="tab-close" data-close-tab="${t.id}" role="button" aria-label="Закрыть вкладку">${icon('close')}</span>
+            ${t.id === state.activeId ? `<span class="tab-check" aria-label="${esc(t('tabs.current'))}">${icon('check')}</span>` : ''}
+            <span class="tab-close" data-close-tab="${t.id}" role="button" aria-label="${esc(t('tabs.close'))}">${icon('close')}</span>
           </span>
         </span>
         <span class="tab-card-bar">
@@ -786,10 +794,10 @@ function renderMenu() {
   const bookmarked = !!(tab && state.bookmarks.some((b) => b.url === tab.url));
   state.bookmarkedActive = bookmarked;
 
-  els.menuTitle.textContent = tab ? tab.title || 'Новая вкладка' : 'Новая вкладка';
+  els.menuTitle.textContent = tab ? tab.title || t('menu.newTab') : t('menu.newTab');
   els.menuHost.textContent = tab
     ? tab.private
-      ? 'Приватная вкладка'
+      ? t('menu.privateTab')
       : tab.isNewTab
         ? ''
         : tab.host || tab.displayUrl || ''
@@ -813,8 +821,8 @@ function renderMenu() {
   const activeDownloads = state.downloads.filter((d) => d.state === 'progressing').length;
   const rows = [];
 
-  rows.push(menuItem('new-tab', 'plus', 'Новая вкладка'));
-  rows.push(menuItem('new-private', 'private', 'Приватная вкладка'));
+  rows.push(menuItem('new-tab', 'plus', t('menu.newTab')));
+  rows.push(menuItem('new-private', 'private', t('menu.newPrivate')));
   rows.push('<div class="menu-sep"></div>');
 
   if (tab && isHttpUrl(tab.url)) {
@@ -822,35 +830,33 @@ function renderMenu() {
       menuItem(
         'bookmark',
         bookmarked ? 'bookmark-filled' : 'bookmark',
-        bookmarked ? 'Удалить из закладок' : 'Добавить в закладки'
+        bookmarked ? t('menu.removeBookmark') : t('menu.addBookmark')
       )
     );
   }
-  rows.push(menuItem('history', 'history', 'История'));
-  rows.push(menuItem('bookmarks', 'bookmark', 'Закладки'));
+  rows.push(menuItem('history', 'history', t('menu.history')));
+  rows.push(menuItem('bookmarks', 'bookmark', t('menu.bookmarks')));
   rows.push(
-    menuItem('downloads', 'download', 'Загрузки', {
+    menuItem('downloads', 'download', t('menu.downloads'), {
       hint: activeDownloads ? String(activeDownloads) : ''
     })
   );
   rows.push('<div class="menu-sep"></div>');
 
   if (tab && !tab.isNewTab) {
-    rows.push(menuItem('find', 'find', 'Найти на странице'));
-    rows.push(
-      menuItem('desktop', 'desktop', tab.desktop ? 'Мобильная версия' : 'Версия для ПК')
-    );
-    if (isHttpUrl(tab.url)) rows.push(menuItem('reader', 'book', 'Режим чтения'));
-    rows.push(menuItem('reload', 'refresh', 'Обновить страницу'));
+    rows.push(menuItem('find', 'find', t('menu.find')));
+    rows.push(menuItem('desktop', 'desktop', tab.desktop ? t('menu.mobile') : t('menu.desktop')));
+    if (isHttpUrl(tab.url)) rows.push(menuItem('reader', 'book', t('menu.reader')));
+    rows.push(menuItem('reload', 'refresh', t('menu.reload')));
     rows.push('<div class="menu-sep"></div>');
   }
 
-  rows.push(menuItem('settings', 'settings', 'Настройки'));
-  rows.push(menuItem('about', 'info', 'О браузере'));
+  rows.push(menuItem('settings', 'settings', t('menu.settings')));
+  rows.push(menuItem('about', 'info', t('menu.about')));
 
   if (state.tabs.length > 1) {
     rows.push('<div class="menu-sep"></div>');
-    rows.push(menuItem('close-tab', 'trash', 'Закрыть вкладку', { destructive: true }));
+    rows.push(menuItem('close-tab', 'trash', t('menu.closeTab'), { destructive: true }));
   }
 
   els.menuList.innerHTML = rows.join('');
@@ -872,7 +878,7 @@ async function handleMenuAction(action) {
         url: tab?.url,
         title: tab?.title
       });
-      showToast(added ? 'Добавлено в закладки' : 'Удалено из закладок');
+      showToast(added ? t('toast.bookmarkAdded') : t('toast.bookmarkRemoved'));
       try {
         const data = await api.invoke('bookmarks:list');
         state.bookmarks = data.items || [];
@@ -904,7 +910,7 @@ async function handleMenuAction(action) {
       break;
     case 'reader':
       await closeOverlay();
-      showToast('Готовим режим чтения…');
+      showToast(t('toast.readerLoading'));
       api.invoke('tab:action', { action: 'reader' });
       break;
     case 'reload':
@@ -931,13 +937,13 @@ async function handleMenuAction(action) {
 async function openList(kind) {
   state.listKind = kind;
   await openOverlay('list', async () => {
-    els.listTitle.textContent =
-      kind === 'history' ? 'История' : kind === 'bookmarks' ? 'Закладки' : 'Загрузки';
+    els.listTitle.textContent = t(`list.${kind}`);
     els.listAction.hidden = kind !== 'history';
-    els.listAction.textContent = 'Очистить';
+    els.listAction.textContent = t('list.clear');
     els.listSearchWrap.hidden = kind === 'downloads';
     els.listSearch.value = '';
-    els.listSearch.placeholder = kind === 'history' ? 'Поиск в истории' : 'Поиск в закладках';
+    els.listSearch.placeholder =
+      kind === 'history' ? t('list.searchHistory') : t('list.searchBookmarks');
     await renderList();
   });
 }
@@ -973,11 +979,9 @@ async function renderList() {
 
   if (!items.length) {
     const emptyIcon = kind === 'history' ? 'history' : 'bookmark';
-    const title = kind === 'history' ? 'История пуста' : 'Закладок пока нет';
+    const title = kind === 'history' ? t('list.historyEmpty') : t('list.bookmarksEmpty');
     const text =
-      kind === 'history'
-        ? 'Посещённые страницы появятся здесь'
-        : 'Добавляйте страницы через меню браузера';
+      kind === 'history' ? t('list.historyEmptyHint') : t('list.bookmarksEmptyHint');
     els.listContent.innerHTML = `
       <div class="empty-state">
         <div class="empty-icon">${icon(emptyIcon)}</div>
@@ -1006,7 +1010,7 @@ async function renderList() {
         </span>
         ${
           kind === 'bookmarks'
-            ? `<span class="list-action danger" data-remove-bookmark="${esc(item.url)}" role="button" aria-label="Удалить закладку">${icon('trash')}</span>`
+            ? `<span class="list-action danger" data-remove-bookmark="${esc(item.url)}" role="button" aria-label="${esc(t('list.removeBookmark'))}">${icon('trash')}</span>`
             : ''
         }
       </button>`;
@@ -1020,8 +1024,8 @@ function renderDownloads() {
     els.listContent.innerHTML = `
       <div class="empty-state">
         <div class="empty-icon">${icon('download')}</div>
-        <div class="empty-title">Нет загрузок</div>
-        <div class="empty-text">Файлы, скачанные из браузера, появятся здесь</div>
+        <div class="empty-title">${esc(t('list.downloadsEmpty'))}</div>
+        <div class="empty-text">${esc(t('list.downloadsEmptyHint'))}</div>
       </div>`;
     return;
   }
@@ -1031,20 +1035,20 @@ function renderDownloads() {
       const running = item.state === 'progressing';
       const done = item.state === 'completed';
       const size = item.totalBytes
-        ? `${formatBytes(item.receivedBytes)} из ${formatBytes(item.totalBytes)}`
+        ? t('download.of', { received: formatBytes(item.receivedBytes), total: formatBytes(item.totalBytes) })
         : formatBytes(item.receivedBytes);
       const status = running
-        ? `Загрузка · ${Math.round((item.progress || 0) * 100)}%`
+        ? t('download.progress', { percent: Math.round((item.progress || 0) * 100) })
         : done
-          ? `Готово · ${formatBytes(item.totalBytes || item.receivedBytes)}`
+          ? t('download.done', { size: formatBytes(item.totalBytes || item.receivedBytes) })
           : item.state === 'cancelled'
-            ? 'Отменено'
-            : 'Ошибка загрузки';
+            ? t('download.cancelled')
+            : t('download.failed');
       const action = running
-        ? `<span class="list-action danger" data-download-id="${item.id}" data-download-action="cancel" role="button" aria-label="Отменить">${icon('close')}</span>`
+        ? `<span class="list-action danger" data-download-id="${item.id}" data-download-action="cancel" role="button" aria-label="${esc(t('download.cancel'))}">${icon('close')}</span>`
         : done
-          ? `<span class="list-action" data-download-id="${item.id}" data-download-action="open" role="button" aria-label="Открыть">${icon('external')}</span>`
-          : `<span class="list-action" data-download-id="${item.id}" data-download-action="clear" role="button" aria-label="Удалить">${icon('trash')}</span>`;
+          ? `<span class="list-action" data-download-id="${item.id}" data-download-action="open" role="button" aria-label="${esc(t('download.open'))}">${icon('external')}</span>`
+          : `<span class="list-action" data-download-id="${item.id}" data-download-action="clear" role="button" aria-label="${esc(t('download.remove'))}">${icon('trash')}</span>`;
       return `
       <div class="list-row" data-download-id="${item.id}">
         <span class="list-favicon">${icon(done ? 'archive' : 'download')}</span>
@@ -1095,7 +1099,7 @@ async function handleListAction() {
   if (state.listKind === 'history') {
     await api.invoke('history:clear');
     renderList();
-    showToast('История очищена');
+    showToast(t('toast.historyCleared'));
   }
 }
 
@@ -1127,74 +1131,90 @@ function renderSettings() {
   const s = state.settings || {};
   const adblockSub =
     state.adblock === 'error'
-      ? 'Не удалось загрузить фильтры'
+      ? t('settings.adblockError')
       : state.adblock === 'loading'
-        ? 'Загружаем списки фильтров…'
-        : 'Блокировать рекламу и трекеры';
+        ? t('settings.adblockLoading')
+        : t('settings.adblock');
   const theme = s.theme || 'auto';
 
   const engineOptions = Object.entries(ENGINES)
     .map(
       ([key, name]) =>
-        `<option value="${key}" ${key === s.searchEngine ? 'selected' : ''}>${esc(name)}</option>`
+        `<option value="${key}" ${key === s.searchEngine ? 'selected' : ''}>${esc(
+          ENGINE_LOCAL_NAMES[key]?.[i18n.locale] || name
+        )}</option>`
     )
     .join('');
 
+  const languageOptions = [
+    `<option value="" ${!s.uiLanguage ? 'selected' : ''}>${esc(t('settings.languageSystem'))}</option>`,
+    ...Object.entries(state.info?.languageNames || { en: 'English', ru: 'Русский' }).map(
+      ([code, name]) =>
+        `<option value="${code}" ${code === s.uiLanguage ? 'selected' : ''}>${esc(name)}</option>`
+    )
+  ].join('');
+
   els.settingsContent.innerHTML = `
-    <div class="settings-group-label">Поиск</div>
+    <div class="settings-group-label">${esc(t('settings.search'))}</div>
     <div class="settings-group">
       <div class="settings-row">
         <div class="settings-row-text">
-          <div class="settings-row-title">Поисковая система</div>
-          <div class="settings-row-sub">Используется для запросов из адресной строки</div>
+          <div class="settings-row-title">${esc(t('settings.engine'))}</div>
+          <div class="settings-row-sub">${esc(t('settings.engineHint'))}</div>
         </div>
         <select class="settings-select" data-key="searchEngine">${engineOptions}</select>
       </div>
     </div>
 
-    <div class="settings-group-label">Приватность</div>
+    <div class="settings-group-label">${esc(t('settings.privacy'))}</div>
     <div class="settings-group">
-      ${toggleRow('adblock', 'Блокировка рекламы', adblockSub, !!s.adblock)}
-      ${toggleRow('suggestions', 'Подсказки поиска', 'Запросы в интернете при наборе', !!s.suggestions)}
-      ${toggleRow('historyEnabled', 'История посещений', 'Сохранять просмотренные страницы', !!s.historyEnabled)}
+      ${toggleRow('adblock', t('settings.adblock'), adblockSub, !!s.adblock)}
+      ${toggleRow('suggestions', t('settings.suggestions'), t('settings.suggestionsHint'), !!s.suggestions)}
+      ${toggleRow('historyEnabled', t('settings.history'), t('settings.historyHint'), !!s.historyEnabled)}
     </div>
 
-    <div class="settings-group-label">Оформление</div>
+    <div class="settings-group-label">${esc(t('settings.appearance'))}</div>
     <div class="settings-group">
       <div class="settings-row">
         <div class="settings-row-text">
-          <div class="settings-row-title">Тема</div>
-          <div class="settings-row-sub">Следовать системе или выбрать вручную</div>
+          <div class="settings-row-title">${esc(t('settings.theme'))}</div>
+          <div class="settings-row-sub">${esc(t('settings.themeHint'))}</div>
         </div>
         <div class="segmented">
-          <button type="button" data-theme-value="auto" class="${theme === 'auto' ? 'selected' : ''}" aria-label="Как в системе">${icon('auto')}</button>
-          <button type="button" data-theme-value="light" class="${theme === 'light' ? 'selected' : ''}" aria-label="Светлая">${icon('sun')}</button>
-          <button type="button" data-theme-value="dark" class="${theme === 'dark' ? 'selected' : ''}" aria-label="Тёмная">${icon('moon')}</button>
+          <button type="button" data-theme-value="auto" class="${theme === 'auto' ? 'selected' : ''}" aria-label="${esc(t('settings.themeAuto'))}">${icon('auto')}</button>
+          <button type="button" data-theme-value="light" class="${theme === 'light' ? 'selected' : ''}" aria-label="${esc(t('settings.themeLight'))}">${icon('sun')}</button>
+          <button type="button" data-theme-value="dark" class="${theme === 'dark' ? 'selected' : ''}" aria-label="${esc(t('settings.themeDark'))}">${icon('moon')}</button>
         </div>
       </div>
     </div>
 
-    <div class="settings-group-label">Поведение</div>
+    <div class="settings-group-label">${esc(t('settings.behavior'))}</div>
     <div class="settings-group">
-      ${toggleRow('mobileSite', 'Мобильные сайты', 'Открывать мобильные версии страниц', s.mobileSite !== false)}
-      ${toggleRow('restoreTabs', 'Восстанавливать вкладки', 'Открывать прошлую сессию при запуске', s.restoreTabs !== false)}
+      <div class="settings-row">
+        <div class="settings-row-text">
+          <div class="settings-row-title">${esc(t('settings.language'))}</div>
+          <div class="settings-row-sub">${esc(t('settings.languageHint'))}</div>
+        </div>
+        <select class="settings-select" data-key="uiLanguage">${languageOptions}</select>
+      </div>
+    </div>
+    <div class="settings-group">
+      ${toggleRow('mobileSite', t('settings.mobileSite'), t('settings.mobileSiteHint'), s.mobileSite !== false)}
+      ${toggleRow('restoreTabs', t('settings.restoreTabs'), t('settings.restoreTabsHint'), s.restoreTabs !== false)}
     </div>
 
-    <div class="settings-group-label">О браузере</div>
+    <div class="settings-group-label">${esc(t('settings.about'))}</div>
     <div class="about-card">
       <div class="about-logo">A</div>
       <div>
         <div class="about-name">Adwa ${esc(state.info?.version || '')}</div>
         <div class="about-meta">
           Chromium ${esc(state.info?.chrome || api.versions.chrome)} · Electron ${esc(state.info?.electron || api.versions.electron)}<br />
-          ${esc(state.info?.arch || '')} · для Adwaita и GNOME Mobile
+          ${esc(state.info?.arch || '')} · ${esc(t('settings.aboutPlatform'))}
         </div>
       </div>
     </div>
-    <div class="about-note">
-      Adwa использует открытый движок Chromium и нарисован под мобильный Linux:
-      жесты от краёв экрана, крупные элементы, поддержка Phosh и тёмной темы.
-    </div>
+    <div class="about-note">${esc(t('settings.aboutNote'))}</div>
   `;
 }
 

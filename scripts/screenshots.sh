@@ -11,6 +11,10 @@ if [ -z "${WAYLAND_DISPLAY:-}" ]; then
 fi
 cd "$(dirname "$0")/.."
 
+# Adwa translates itself from the system language; pin it so the shots are
+# reproducible (ADWA_LANG=en bash scripts/screenshots.sh for English).
+export ADWA_LANG="${ADWA_LANG:-ru}"
+
 wlr-randr --output DSI-1 --on >/dev/null 2>&1
 ELECTRON=node_modules/electron/dist/electron
 OMNI_JS="new Promise((r) => setTimeout(async () => {

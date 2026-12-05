@@ -4,45 +4,54 @@
 
 # Adwa
 
-**Красивый мобильный браузер для Adwaita / Phosh (GNOME Mobile).**
+**A beautiful mobile browser for Adwaita / Phosh (GNOME Mobile).**
 
-Скорость Chromium, внешний вид GNOME, управление пальцем.
+Chromium speed, GNOME looks, finger-first controls.
 
 </div>
 
 ---
 
-Adwa — это браузер для Linux-телефонов (Phosh, GNOME Mobile, PureOS, ALT Mobile и др.).
-Он рассчитан на сенсорный экран и повторяет язык дизайна Adwaita: крупные элементы,
-плавные листы снизу, аккуратная типографика, светлая и тёмная темы `prefers-color-scheme`.
+Adwa is a browser for Linux phones (Phosh, GNOME Mobile, PureOS, ALT Mobile and
+friends). It is designed for a touchscreen and speaks the Adwaita design
+language: large targets, smooth bottom sheets, careful typography, and light and
+dark themes driven by `prefers-color-scheme`.
 
-## Возможности
+The interface is **multilingual out of the box**: it follows the system language
+and ships English and Russian today. Other languages are a translation table
+away — see [Languages](#languages).
 
-- **Chromium-движок** — современный веб, WebGL, видео, сервис-воркеры.
-- **Adwaita UI** — верхняя адресная строка-капсула, нижняя панель действий, листы меню.
-- **Вкладки** — сетка вкладок с миниатюрами страниц, приватные вкладки в отдельной сессии.
-- **Блокировщик рекламы и трекеров** — Ghostery/AdGuard-фильтры, включён по умолчанию.
-- **Режим чтения** — чистый текст статьи через Mozilla Readability.
-- **Стартовая страница** — часы, поиск, часто посещаемые сайты, недавние.
-- **Жесты** — свайп от левого края назад, от правого — вперёд, потянуть вниз — обновить.
-- **Поиск по странице**, история, закладки, загрузки, восстановление сессии.
-- **Свои страницы ошибок** — по-русски и с понятным действием.
+## Features
 
-## Скриншоты
+- **Chromium engine** — modern web, WebGL, video, service workers.
+- **Adwaita UI** — pill-shaped address bar on top, action bar at the bottom,
+  bottom-sheet menus that slide in and out.
+- **Smooth motion everywhere** — iOS-like easing, cascading tab cards, springy
+  toasts, a soft fade from the splash screen.
+- **Tabs** — a grid of live page thumbnails; private tabs in a separate session.
+- **Ad and tracker blocking** — Ghostery/AdGuard lists, on by default.
+- **Reader mode** — clean article text through Mozilla Readability.
+- **Start page** — clock, search, frequently visited sites, recent history.
+- **Gestures** — swipe from the left edge to go back, from the right to go
+  forward, pull down to reload.
+- **Find in page**, history, bookmarks, downloads, session restore.
+- **Own error pages** — explained in your language, with a clear next step.
+
+## Screenshots
 
 <p align="center">
-  <img src="build/screenshot-tabs.png" width="24%" alt="Вкладки" />
-  <img src="build/screenshot-omnibox.png" width="24%" alt="Адресная строка" />
-  <img src="build/screenshot-menu.png" width="24%" alt="Меню" />
-  <img src="build/screenshot-error.png" width="24%" alt="Ошибка" />
+  <img src="build/screenshot-tabs.png" width="24%" alt="Tabs" />
+  <img src="build/screenshot-omnibox.png" width="24%" alt="Address bar" />
+  <img src="build/screenshot-menu.png" width="24%" alt="Menu" />
+  <img src="build/screenshot-error.png" width="24%" alt="Error page" />
 </p>
 
-## Установка
+## Install
 
-Готовые пакеты для **aarch64** собираются в GitHub Actions и выкладываются в
+Prebuilt **aarch64** packages are produced by GitHub Actions and attached to
 [Releases](../../releases).
 
-### AppImage (универсально)
+### AppImage (universal)
 
 ```sh
 chmod +x Adwa-*.AppImage
@@ -63,36 +72,58 @@ sudo rpm -i adwa-*.rpm
 adwa-browser
 ```
 
-> Сборки запускают движок с `--no-sandbox`: в пакетах нет setuid-хелпера
-> `chrome-sandbox`. Чтобы вернуть строгую изоляцию, выполните в каталоге установки
-> (`/opt/Adwa`) `sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox`
-> и уберите флаг из `.desktop`-файла.
+> The packages launch the engine with `--no-sandbox`, because they do not ship
+> the setuid `chrome-sandbox` helper. To restore strict sandboxing, run
+> `sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox` in the
+> install directory (`/opt/Adwa`) and drop the flag from the `.desktop` file.
 
-## Сборка
+## Languages
 
-Локально:
+Adwa picks its language from the system (via
+`app.getPreferredSystemLanguages()`) and falls back to English. You can also
+choose it in **Settings → Behaviour → Language**, or force it at launch:
+
+```sh
+adwa-browser --lang=ru        # or: ADWA_LANG=en adwa-browser
+```
+
+- `src/main/messages.js` — strings used by the main process (toasts, native
+  context menus, greetings, page titles).
+- `src/renderer/i18n.js` — every window: chrome, start page, error page, reader,
+  splash.
+- `src/main/i18n.js` — supported locales, language names and plural rules.
+
+To add a language, copy the `en` table in both message files, translate it, and
+add the code to `SUPPORTED`. Numbers, dates and plurals go through `Intl` and a
+per-language plural map, so they follow the language too.
+
+## Build
+
+Locally:
 
 ```sh
 npm ci
-npm start                       # запуск из исходников
-npm run dist                    # AppImage + deb + rpm для arm64 в dist/
+npm start                       # run from source
+npm run dist                    # AppImage + deb + rpm for arm64 into dist/
 ```
 
-В облаке: при каждом push в `main` GitHub Actions собирает пакеты и прикладывает
+In the cloud: every push to `main` makes GitHub Actions build the packages and
+upload them as a workflow artifact; pushing a `v*` tag also publishes a release.
 
-## Структура
+## Project layout
 
 ```
-src/main/      главный процесс: окно, вкладки, сессии, история, закладки, настройки
-src/preload/   мосты IPC (оболочка и страницы) + жесты
-src/renderer/  интерфейс: index (оболочка), newtab, reader, error, splash
-scripts/       генератор иконки
-build/         иконка и скриншоты
-.github/       CI: сборка arm64-пакетов и релизы
+src/main/      main process: window, tabs, sessions, history, bookmarks, settings, i18n
+src/preload/   IPC bridges (chrome and pages) + gestures
+src/renderer/  UI: index (chrome), newtab, reader, error, splash, i18n
+scripts/       icon generator, screenshot harness
+build/         icon and screenshots
+.github/       CI: arm64 packages and releases
 ```
 
-## Лицензия
+## License
 
-MIT. См. [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
 
-Chromium © The Chromium Authors, Electron © OpenJS Foundation — по лицензии MIT.
+Chromium © The Chromium Authors, Electron © OpenJS Foundation — under the MIT
+license.

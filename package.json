@@ -18,8 +18,8 @@
   "scripts": {
     "start": "electron .",
     "start:windowed": "ADWA_WINDOWED=1 electron .",
-    "dist": "electron-builder --linux --arm64",
-    "dist:x64": "electron-builder --linux --x64"
+    "dist": "electron-builder --linux --arm64 --publish never",
+    "dist:x64": "electron-builder --linux --x64 --publish never"
   },
   "dependencies": {
     "@ghostery/adblocker-electron": "^2.20.3",

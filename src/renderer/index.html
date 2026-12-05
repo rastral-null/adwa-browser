@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -19,39 +19,39 @@
       </div>
 
       <header id="topbar" class="topbar">
-        <div id="omnibox" class="omnibox" role="button" tabindex="0" aria-label="Адресная строка">
+        <div id="omnibox" class="omnibox" role="button" tabindex="0" data-i18n-aria="chrome.omnibox" aria-label="Address bar">
           <span id="omniIcon" class="omnibox-icon"></span>
           <span class="omnibox-texts">
-            <span id="omniTitle" class="omnibox-title">Поиск или адрес</span>
+            <span id="omniTitle" class="omnibox-title" data-i18n="chrome.searchOrAddress">Search or enter address</span>
             <span id="omniHost" class="omnibox-host"></span>
           </span>
           <span id="omniBadge" class="omnibox-badge" hidden></span>
-          <button id="reloadBtn" class="omnibox-action" type="button" aria-label="Обновить"></button>
+          <button id="reloadBtn" class="omnibox-action" type="button" data-i18n-aria="chrome.reload" aria-label="Reload"></button>
         </div>
       </header>
 
       <div id="findbar" class="findbar" hidden>
         <span class="findbar-icon" id="findIcon"></span>
-        <input id="findInput" class="findbar-input" type="search" placeholder="Найти на странице" autocomplete="off" spellcheck="false" />
+        <input id="findInput" class="findbar-input" type="search" data-i18n-placeholder="chrome.find" placeholder="Find in page" autocomplete="off" spellcheck="false" />
         <span id="findCount" class="findbar-count"></span>
-        <button id="findPrev" class="icon-btn" type="button" aria-label="Предыдущее совпадение"></button>
-        <button id="findNext" class="icon-btn" type="button" aria-label="Следующее совпадение"></button>
-        <button id="findClose" class="icon-btn" type="button" aria-label="Закрыть поиск"></button>
+        <button id="findPrev" class="icon-btn" type="button" data-i18n-aria="chrome.findPrev" aria-label="Previous match"></button>
+        <button id="findNext" class="icon-btn" type="button" data-i18n-aria="chrome.findNext" aria-label="Next match"></button>
+        <button id="findClose" class="icon-btn" type="button" data-i18n-aria="chrome.findClose" aria-label="Close search"></button>
       </div>
 
       <nav id="bottombar" class="bottombar">
-        <button class="bar-btn" data-nav="back" type="button" aria-label="Назад">
-          <span class="bar-icon"></span><span class="bar-label">Назад</span>
+        <button class="bar-btn" data-nav="back" type="button" data-i18n-aria="nav.back" aria-label="Back">
+          <span class="bar-icon"></span><span class="bar-label" data-i18n="nav.back">Back</span>
         </button>
-        <button class="bar-btn" data-nav="forward" type="button" aria-label="Вперёд">
-          <span class="bar-icon"></span><span class="bar-label">Вперёд</span>
+        <button class="bar-btn" data-nav="forward" type="button" data-i18n-aria="nav.forward" aria-label="Forward">
+          <span class="bar-icon"></span><span class="bar-label" data-i18n="nav.forward">Forward</span>
         </button>
-        <button class="bar-btn" id="tabsBtn" type="button" aria-label="Вкладки">
-          <span class="bar-icon"></span><span class="bar-label">Вкладки</span>
+        <button class="bar-btn" id="tabsBtn" type="button" data-i18n-aria="nav.tabs" aria-label="Tabs">
+          <span class="bar-icon"></span><span class="bar-label" data-i18n="nav.tabs">Tabs</span>
           <span id="tabCount" class="tab-count" hidden></span>
         </button>
-        <button class="bar-btn" id="menuBtn" type="button" aria-label="Меню">
-          <span class="bar-icon"></span><span class="bar-label">Меню</span>
+        <button class="bar-btn" id="menuBtn" type="button" data-i18n-aria="nav.menu" aria-label="Menu">
+          <span class="bar-icon"></span><span class="bar-label" data-i18n="nav.menu">Menu</span>
         </button>
       </nav>
 
@@ -71,14 +71,14 @@
               autocomplete="off"
               autocapitalize="off"
               spellcheck="false"
-              placeholder="Поиск или адрес"
+              data-i18n-placeholder="omni.placeholder" placeholder="Search or enter address"
             />
-            <button id="omniClear" class="icon-btn omni-clear" type="button" aria-label="Очистить"></button>
-            <button id="omniCancel" class="text-btn" type="button">Отмена</button>
+            <button id="omniClear" class="icon-btn omni-clear" type="button" data-i18n-aria="omni.clear" aria-label="Clear"></button>
+            <button id="omniCancel" class="text-btn" type="button"data-i18n="omni.cancel">Cancel</button>
           </div>
           <div class="engine-row">
             <span class="engine-chip" id="engineChip"></span>
-            <span class="engine-hint">Поиск в интернете</span>
+            <span class="engine-hint" data-i18n="omni.webSearch">Search the web</span>
           </div>
           <div id="suggestions" class="suggestions"></div>
         </section>
@@ -86,16 +86,16 @@
         <section id="tabsSheet" class="sheet tabs-sheet" hidden>
           <div class="sheet-grip"></div>
           <div class="sheet-head">
-            <h2 class="sheet-title">Вкладки</h2>
+            <h2 class="sheet-title" data-i18n="tabs.title">Tabs</h2>
             <span id="tabsMeta" class="sheet-meta"></span>
           </div>
           <div id="tabsGrid" class="tabs-grid"></div>
           <div class="tabs-actions">
             <button id="newTabBtn" class="wide-btn primary" type="button">
-              <span class="btn-icon"></span> Новая вкладка
+              <span class="btn-icon"></span><span data-i18n="tabs.new">New tab</span>
             </button>
             <button id="newPrivateBtn" class="wide-btn" type="button">
-              <span class="btn-icon"></span> Приватная
+              <span class="btn-icon"></span><span data-i18n="tabs.private">Private</span>
             </button>
           </div>
         </section>
@@ -105,10 +105,10 @@
           <div class="menu-head">
             <div class="menu-head-icon" id="menuFavicon">A</div>
             <div class="menu-head-text">
-              <div id="menuTitle" class="menu-title">Новая вкладка</div>
+              <div id="menuTitle" class="menu-title" data-i18n="menu.newTab">New tab</div>
               <div id="menuHost" class="menu-host"></div>
             </div>
-            <button id="menuClose" class="icon-btn" type="button" aria-label="Закрыть"></button>
+            <button id="menuClose" class="icon-btn" type="button" data-i18n-aria="chrome.close" aria-label="Close"></button>
           </div>
           <div id="menuList" class="menu-list"></div>
         </section>
@@ -116,13 +116,13 @@
         <section id="listSheet" class="sheet list-sheet" hidden>
           <div class="sheet-grip"></div>
           <div class="list-head">
-            <button id="listBack" class="icon-btn" type="button" aria-label="Назад"></button>
-            <h2 id="listTitle" class="sheet-title">История</h2>
-            <button id="listAction" class="text-btn danger" type="button" hidden>Очистить</button>
+            <button id="listBack" class="icon-btn" type="button" data-i18n-aria="nav.back" aria-label="Back"></button>
+            <h2 id="listTitle" class="sheet-title" data-i18n="list.history">History</h2>
+            <button id="listAction" class="text-btn danger" type="button" data-i18n="list.clear" hidden>Clear</button>
           </div>
           <div id="listSearchWrap" class="list-search" hidden>
             <span class="list-search-icon"></span>
-            <input id="listSearch" class="list-search-input" type="search" placeholder="Поиск" autocomplete="off" spellcheck="false" />
+            <input id="listSearch" class="list-search-input" type="search" data-i18n-placeholder="list.searchHistory" placeholder="Search" autocomplete="off" spellcheck="false" />
           </div>
           <div id="listContent" class="list-content"></div>
         </section>
@@ -130,8 +130,8 @@
         <section id="settingsSheet" class="sheet settings-sheet" hidden>
           <div class="sheet-grip"></div>
           <div class="list-head">
-            <button id="settingsBack" class="icon-btn" type="button" aria-label="Назад"></button>
-            <h2 class="sheet-title">Настройки</h2>
+            <button id="settingsBack" class="icon-btn" type="button" data-i18n-aria="nav.back" aria-label="Back"></button>
+            <h2 class="sheet-title" data-i18n="settings.title">Settings</h2>
             <span class="head-spacer"></span>
           </div>
           <div id="settingsContent" class="settings-content"></div>
@@ -140,6 +140,7 @@
 
       <div id="toast" class="toast" hidden></div>
     </div>
+    <script src="i18n.js"></script>
     <script src="icons.js"></script>
     <script src="app.js"></script>
   </body>

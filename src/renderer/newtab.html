@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -8,14 +8,14 @@
     />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="theme-color" content="#fafafa" />
-    <title>Новая вкладка</title>
+    <title data-i18n-title="newtab.title">New tab</title>
     <link rel="stylesheet" href="newtab.css" />
   </head>
   <body>
     <main class="page">
       <header class="greeting">
         <div class="greeting-top">
-          <span id="greeting" class="greeting-text">Добрый день</span>
+          <span id="greeting" class="greeting-text"></span>
           <span class="brand" aria-label="Adwa">A</span>
         </div>
         <div class="clock" id="clock"></div>
@@ -32,30 +32,28 @@
           autocomplete="off"
           autocapitalize="off"
           spellcheck="false"
-          placeholder="Поиск или адрес"
+          data-i18n-placeholder="newtab.placeholder" placeholder="Search or enter address"
         />
-        <button id="go" class="search-go" type="button" aria-label="Перейти"></button>
+        <button id="go" class="search-go" type="button" data-i18n-aria="newtab.go" aria-label="Go"></button>
       </div>
-      <div class="search-hint">
-        Поиск в <b id="engine">DuckDuckGo</b> · <span id="privacy">приватно</span>
-      </div>
+      <div class="search-hint" id="engineHint" data-i18n="newtab.engineHint"></div>
 
       <div class="wide">
         <section id="quickSection" class="section" hidden>
-          <h2 class="section-title">Часто посещаемые</h2>
+          <h2 class="section-title" data-i18n="newtab.topSites">Frequently visited</h2>
           <div id="quickGrid" class="quick-grid"></div>
         </section>
 
         <section id="recentSection" class="section" hidden>
-          <h2 class="section-title">Недавние</h2>
+          <h2 class="section-title" data-i18n="newtab.recent">Recent</h2>
           <div id="recentList" class="recent-list"></div>
         </section>
       </div>
 
       <div id="emptyHint" class="empty-hint" hidden>
         <div class="empty-icon" id="emptyIcon"></div>
-        <div class="empty-title">Начните с поиска</div>
-        <div class="empty-text">Здесь появятся сайты, которые вы посещаете чаще всего</div>
+        <div class="empty-title" data-i18n="newtab.emptyTitle">Start something</div>
+        <div class="empty-text" data-i18n="newtab.emptyText">Sites you visit most often will show up here</div>
       </div>
 
       <footer class="foot">
@@ -64,6 +62,7 @@
         <span id="engineFoot">Chromium</span>
       </footer>
     </main>
+    <script src="i18n.js"></script>
     <script src="icons.js"></script>
     <script src="newtab.js"></script>
   </body>

@@ -1,6 +1,8 @@
 'use strict';
 
 const api = window.adwa;
+const i18n = window.AdwaI18n;
+const t = (key, params) => i18n.t(key, params);
 const params = new URLSearchParams(location.search);
 const articleId = params.get('id');
 
@@ -100,12 +102,12 @@ function wireLinks(root) {
 }
 
 function render() {
-  document.title = article.title || 'Режим чтения';
-  els.site.textContent = article.siteName || hostOf(article.url) || 'Статья';
+  document.title = article.title || t('reader.mode');
+  els.site.textContent = article.siteName || hostOf(article.url) || t('reader.site');
   els.title.textContent = article.title || '';
   els.meta.innerHTML = [
     article.byline ? `<span>${esc(article.byline)}</span>` : '',
-    `<span>≈ ${estimateMinutes(article.content)} мин чтения</span>`
+    `<span>${esc(t('reader.readingTime', { minutes: estimateMinutes(article.content) }))}</span>`
   ]
     .filter(Boolean)
     .join('');
@@ -120,6 +122,7 @@ function render() {
 }
 
 function showError() {
+  i18n.apply();
   els.errorIcon.innerHTML = window.icon('book');
   els.head.hidden = true;
   els.content.innerHTML = '';

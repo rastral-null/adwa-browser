@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -7,7 +7,7 @@
       content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Страница недоступна</title>
+    <title data-i18n-title="error.title">This site can’t be reached</title>
     <link rel="stylesheet" href="error.css" />
   </head>
   <body>
@@ -16,18 +16,19 @@
         <div class="art-circle"></div>
         <div class="art-icon" id="artIcon"></div>
       </div>
-      <h1 class="title">Не удалось открыть страницу</h1>
-      <p class="description" id="description">Проверьте адрес и подключение к интернету.</p>
+      <h1 class="title" data-i18n="error.title">This site can’t be reached</h1>
+      <p class="description" id="description" data-i18n="error.generic">Check the address and your internet connection.</p>
       <div class="url-box" id="urlBox" hidden>
-        <span class="url-label">Адрес</span>
+        <span class="url-label" data-i18n="error.urlLabel">Address</span>
         <span class="url-value" id="urlValue"></span>
       </div>
       <div class="actions">
-        <button id="retry" class="btn primary" type="button">Повторить</button>
-        <button id="home" class="btn" type="button">На главную</button>
+        <button id="retry" class="btn primary" type="button"data-i18n="error.retry">Try again</button>
+        <button id="home" class="btn" type="button"data-i18n="error.home">Start page</button>
       </div>
       <div class="code" id="code"></div>
     </main>
+    <script src="i18n.js"></script>
     <script src="icons.js"></script>
     <script src="error.js"></script>
   </body>
