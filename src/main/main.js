@@ -1,0 +1,881 @@
+'use strict';
+
+const path = require('path');
+const fs = require('fs');
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  screen,
+  session,
+  nativeTheme,
+  Menu,
+  shell,
+  clipboard,
+  desktopCapturer,
+  dialog
+} = require('electron');
+
+const { Settings, History, Bookmarks } = require('./library');
+const { TabManager, NEWTAB_URL } = require('./tabs');
+const {
+  SEARCH_ENGINES,
+  normalizeInput,
+  searchUrl,
+  isHttp,
+  prettyUrl,
+  formatBytes,
+  hostOf,
+  throttle
+} = require('./util');
+const { JsonStore } = require('./store');
+
+const RENDERER_DIR = path.join(__dirname, '..', 'renderer');
+const CHROME_PRELOAD = path.join(__dirname, '..', 'preload', 'chrome.js');
+const PRIVATE_PARTITION = 'adwa-private';
+const isWayland = !!(process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === 'wayland');
+
+if (isWayland) {
+  app.commandLine.appendSwitch('ozone-platform', 'wayland');
+  app.commandLine.appendSwitch('enable-wayland-ime');
+  app.commandLine.appendSwitch('wayland-text-input-version', '3');
+  app.commandLine.appendSwitch('enable-features', 'WaylandWindowDecorations,WebRTCPipeWireCapturer');
+}
+app.commandLine.appendSwitch('touch-events', 'enabled');
+app.commandLine.appendSwitch('enable-smooth-scrolling');
+app.commandLine.appendSwitch('autoplay-policy', 'user-gesture-required');
+
+app.setName('Adwa');
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+}
+
+let mainWindow = null;
+let tabs = null;
+let settings = null;
+let history = null;
+let bookmarks = null;
+let sessionStore = null;
+let blocker = null;
+let adblockStatus = 'loading';
+let privateSession = null;
+const downloads = new Map();
+let downloadSeq = 1;
+let quitting = false;
+
+const broadcast = (channel, payload) => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, payload);
+  }
+};
+
+const notifyState = throttle(() => {
+  if (!tabs) return;
+  broadcast('state', tabs.state());
+}, 40);
+
+function userDataPath() {
+  return app.getPath('userData');
+}
+
+function windowBackground() {
+  return nativeTheme.shouldUseDarkColors ? '#1e1e1e' : '#fafafa';
+}
+
+function applyTheme(value) {
+  nativeTheme.themeSource = value === 'light' || value === 'dark' ? value : 'system';
+}
+
+function createWindow() {
+  const primary = screen.getPrimaryDisplay();
+  const fullscreen = !process.env.ADWA_WINDOWED;
+  const width = Math.min(primary.size.width, 560);
+  const height = primary.size.height;
+
+  mainWindow = new BrowserWindow({
+    width: fullscreen ? primary.size.width : Math.min(width, 460),
+    height: fullscreen ? primary.size.height : Math.min(height, 920),
+    x: fullscreen ? primary.bounds.x : undefined,
+    y: fullscreen ? primary.bounds.y : undefined,
+    fullscreen,
+    frame: false,
+    show: false,
+    roundedCorners: false,
+    autoHideMenuBar: true,
+    backgroundColor: windowBackground(),
+    title: 'Adwa',
+    webPreferences: {
+      preload: CHROME_PRELOAD,
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      spellcheck: false
+    }
+  });
+
+  mainWindow.setMenuBarVisibility(false);
+  Menu.setApplicationMenu(null);
+  // In screenshot mode the window is shown as soon as the DOM is ready (a
+  // hidden window never paints); otherwise ready-to-show below handles it.
+  mainWindow.loadFile(path.join(RENDERER_DIR, 'index.html'));
+
+  mainWindow.webContents.on('console-message', (event, level, message) => {
+    if (level >= 1) console.log('[ui]', message);
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+
+  // BrowserWindow#ready-to-show never fires until a first frame is painted, and
+  // Chromium skips paint when the window is still hidden. The screenshot
+  // harness needs a real, visible surface; wait for the UI to commit instead.
+  if (process.env.ADWA_SHOT) {
+    mainWindow.webContents.once('dom-ready', () => {
+      if (mainWindow.isVisible()) return;
+      mainWindow.show();
+      runShot();
+    });
+  }
+  mainWindow.once('ready-to-show', () => {
+    if (!process.env.ADWA_SHOT) mainWindow.setOpacity(0);
+    mainWindow.show();
+    if (process.env.ADWA_SHOT) {
+      runShot();
+    } else {
+      const splash = new BrowserWindow({
+        width: fullscreen ? primary.size.width : Math.min(width, 460),
+        height: fullscreen ? primary.size.height : Math.min(height, 920),
+        x: fullscreen ? primary.bounds.x : undefined,
+        y: fullscreen ? primary.bounds.y : undefined,
+        fullscreen,
+        frame: false,
+        show: true,
+        roundedCorners: false,
+        backgroundColor: windowBackground(),
+        title: 'Adwa',
+        webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false }
+      });
+      splash.loadFile(path.join(RENDERER_DIR, 'splash.html'));
+      const close = () => {
+        if (!splash.isDestroyed()) splash.destroy();
+      };
+      // Keep the splash until the shell has painted, with a cap so a window
+      // that never paints cannot leave it stranded.
+      setTimeout(close, 3000);
+      mainWindow.once('show', () => {
+        setTimeout(() => {
+          if (!mainWindow || mainWindow.isDestroyed()) return;
+          // Fade in under the splash for a soft hand-off.
+          mainWindow.setOpacity(1);
+          setTimeout(close, 220);
+        }, 420);
+      });
+    }
+  });
+  mainWindow.on('resize', () => tabs?.layout());
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+  mainWindow.on('enter-full-screen', () => tabs?.layout());
+  mainWindow.on('leave-full-screen', () => tabs?.layout());
+
+  tabs = new TabManager({
+    win: mainWindow,
+    settings,
+    history,
+    onState: () => notifyState(),
+    onEvent: handleTabEvent,
+    onThumbnail: (dataUrl, tab) => broadcast('overlay-thumb', { src: dataUrl, id: tab?.id })
+  });
+
+  mainWindow.on('close', () => {
+    if (!quitting) saveSession();
+  });
+
+  restoreOrCreateTabs();
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// capturePage rejects with UnknownVizError right after a view is created or
+// swapped, before its first frame is committed. Give it a few chances.
+async function captureWithRetry(target, attempts = 10) {
+  let page = null;
+  for (let i = 0; i < attempts; i++) {
+    page = await target.capturePage().catch(() => null);
+    if (page && !page.isEmpty()) return page;
+    await sleep(250);
+  }
+  return null;
+}
+
+async function runShot() {
+  const target = process.env.ADWA_SHOT;
+  const mode = process.env.ADWA_SHOT_MODE || '';
+  try {
+    await sleep(2600);
+    if (process.env.ADWA_SHOT_URL && tabs && tabs.active && !process.env.ADWA_SHOT_ERROR) {
+      try {
+        await tabs.load(tabs.active, process.env.ADWA_SHOT_URL);
+      } catch {
+        /* error page will show */
+      }
+      await sleep(3500);
+    }
+    if (process.env.ADWA_SHOT_URL2 && tabs) {
+      tabs.create({ url: process.env.ADWA_SHOT_URL2, activate: false });
+      await sleep(4000);
+    }
+    if (mode === 'reader') {
+      try {
+        await tabs.reader();
+      } catch {
+        /* ignore */
+      }
+      await sleep(2800);
+    } else if (mode === 'find') {
+      try {
+        await mainWindow.webContents.executeJavaScript('openFind()');
+        await sleep(500);
+        const query = process.env.ADWA_SHOT_FIND || 'the';
+        await mainWindow.webContents.executeJavaScript(
+          `els.findInput.value = ${JSON.stringify(query)}; runFind(true);`
+        );
+      } catch {
+        /* ignore */
+      }
+      await sleep(1400);
+    } else if (mode) {
+      try {
+        await mainWindow.webContents.executeJavaScript(
+          `(() => {
+            const map = {
+              omni: openOmni,
+              tabs: openTabs,
+              menu: openMenu,
+              settings: () => openSettings(),
+              history: () => openList('history'),
+              bookmarks: () => openList('bookmarks'),
+              downloads: () => openList('downloads'),
+              find: openFind
+            };
+            const fn = map[${JSON.stringify(mode)}];
+            if (fn) fn();
+          })()`
+        );
+        if (process.env.ADWA_SHOT_JS) {
+          // executeJavaScript is not subject to the page's CSP, unlike eval.
+          await mainWindow.webContents.executeJavaScript(process.env.ADWA_SHOT_JS);
+        }
+      } catch (err) {
+        console.error('shot script failed', err);
+      }
+      await sleep(1600);
+    } else if (process.env.ADWA_SHOT_JS) {
+      // Run custom setup for the plain start-page shot too.
+      try {
+        await mainWindow.webContents.executeJavaScript(process.env.ADWA_SHOT_JS);
+      } catch (err) {
+        console.error('shot script failed', err);
+      }
+      await sleep(1600);
+    }
+    if (process.env.ADWA_SHOT_ERROR) {
+      // Show the error page on the visible tab: a hidden view never paints.
+      tabs.showError(tabs.active, {
+        url: process.env.ADWA_SHOT_ERROR,
+        code: -105,
+        description: 'ERR_NAME_NOT_RESOLVED'
+      });
+      await sleep(2200);
+    }
+    const chrome = await captureWithRetry(mainWindow.webContents);
+    if (!chrome) throw new Error('chrome capture failed');
+    fs.writeFileSync(target, chrome.toPNG());
+    if (tabs && tabs.active) {
+      const page = await captureWithRetry(tabs.active.wc);
+      if (page) fs.writeFileSync(target.replace(/\.png$/, '') + '.page.png', page.toPNG());
+    }
+    const display = screen.getPrimaryDisplay();
+    console.log(
+      'SHOT',
+      JSON.stringify({
+        chrome: chrome.getSize(),
+        display: {
+          size: display.size,
+          scaleFactor: display.scaleFactor,
+          bounds: display.bounds
+        },
+        tabBounds: tabs?.bounds()
+      })
+    );
+  } catch (err) {
+    console.error('shot failed', err);
+  }
+  app.exit(0);
+}
+
+function restoreOrCreateTabs() {
+  let restored = false;
+  if (settings.get('restoreTabs')) {
+    const saved = sessionStore.get();
+    if (Array.isArray(saved.tabs) && saved.tabs.length) {
+      for (const entry of saved.tabs) {
+        if (entry && isHttp(entry.url)) {
+          tabs.create({ url: entry.url, activate: false });
+          restored = true;
+        }
+      }
+      if (restored) {
+        const active = tabs.list().find((t) => t.url === saved.activeUrl);
+        tabs.activate((active || tabs.list()[tabs.list().length - 1]).id, { skipCapture: true });
+      }
+    }
+  }
+  if (!restored) tabs.create();
+}
+
+function saveSession() {
+  if (!tabs) return;
+  try {
+    sessionStore.replace(tabs.serializeSession());
+    sessionStore.flush();
+  } catch {
+    /* ignore */
+  }
+}
+
+function handleTabEvent(type, payload) {
+  if (type === 'toast') {
+    broadcast('toast', payload);
+  } else if (type === 'focus-omnibox') {
+    broadcast('focus-omnibox');
+  } else if (type === 'escape') {
+    broadcast('escape');
+  } else if (type === 'open-find') {
+    broadcast('open-find');
+  } else if (type === 'find-result') {
+    broadcast('find-result', payload);
+  } else if (type === 'fullscreen') {
+    broadcast('fullscreen', payload);
+  } else if (type === 'tab-activated') {
+    broadcast('tab-activated', payload);
+  }
+}
+
+function setupSession(ses) {
+  ses.setPermissionRequestHandler((wc, permission, callback) => {
+    const allowed = new Set(['fullscreen', 'clipboard-sanitized-write', 'pointerLock']);
+    if (allowed.has(permission)) return callback(true);
+    callback(false);
+  });
+  ses.setPermissionCheckHandler((wc, permission) => {
+    const allowed = new Set(['fullscreen', 'clipboard-sanitized-write', 'pointerLock']);
+    return allowed.has(permission);
+  });
+
+  ses.on('will-download', (event, item) => {
+    const id = downloadSeq++;
+    const dir = app.getPath('downloads');
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+    } catch {
+      /* ignore */
+    }
+    const filename = item.getFilename() || 'download';
+    const savePath = uniquePath(dir, filename);
+    item.setSavePath(savePath);
+
+    const record = {
+      id,
+      filename,
+      savePath,
+      url: item.getURL(),
+      totalBytes: item.getTotalBytes(),
+      receivedBytes: 0,
+      state: 'progressing',
+      startedAt: Date.now()
+    };
+    downloads.set(id, { item, record });
+    item.on('updated', (e, state) => {
+      record.receivedBytes = item.getReceivedBytes();
+      record.totalBytes = item.getTotalBytes();
+      record.state = state === 'interrupted' ? 'interrupted' : state === 'progressing' ? 'progressing' : 'done';
+      notifyDownloads();
+    });
+    item.once('done', (e, state) => {
+      record.state = state;
+      record.receivedBytes = item.getReceivedBytes();
+      record.doneAt = Date.now();
+      notifyDownloads();
+      broadcast('toast', {
+        text: state === 'completed' ? `Скачано: ${filename}` : `Загрузка не удалась: ${filename}`
+      });
+    });
+    notifyDownloads();
+    broadcast('toast', { text: `Загрузка: ${filename}` });
+  });
+}
+
+function uniquePath(dir, filename) {
+  const safe = filename.replace(/[/\\?%*:|"<>]/g, '_');
+  let target = path.join(dir, safe);
+  const ext = path.extname(safe);
+  const base = path.basename(safe, ext);
+  let i = 1;
+  while (fs.existsSync(target)) {
+    target = path.join(dir, `${base} (${i})${ext}`);
+    i += 1;
+  }
+  return target;
+}
+
+function serializableDownloads() {
+  return [...downloads.values()]
+    .map(({ record }) => ({
+      ...record,
+      sizeLabel: record.totalBytes ? formatBytes(record.totalBytes) : '',
+      progress: record.totalBytes ? record.receivedBytes / record.totalBytes : 0
+    }))
+    .sort((a, b) => b.startedAt - a.startedAt);
+}
+
+const notifyDownloads = throttle(() => broadcast('downloads', serializableDownloads()), 120);
+
+const adblockRegistered = new WeakSet();
+
+async function initAdblock() {
+  try {
+    const { ElectronBlocker } = require('@ghostery/adblocker-electron');
+    blocker = await ElectronBlocker.fromPrebuiltAdsAndTracking(fetch, {
+      path: path.join(userDataPath(), 'adblock-engine.bin'),
+      read: fs.promises.readFile,
+      write: fs.promises.writeFile
+    });
+    // Register the cosmetic-filter handler exactly once. Electron throws when
+    // the same handler is registered again, which used to leave blocking
+    // half-enabled after a restart from a warm profile.
+    for (const ses of [session.defaultSession, privateSession]) {
+      if (!ses) continue;
+      try {
+        blocker.enableBlockingInSession(ses);
+        adblockRegistered.add(ses);
+      } catch (err) {
+        if (!/already/i.test(err.message)) throw err;
+        adblockRegistered.add(ses);
+      }
+    }
+    adblockStatus = 'ready';
+    applyAdblock();
+  } catch (err) {
+    adblockStatus = 'error';
+    console.warn('Adblock init failed:', err.message);
+  }
+  broadcast('adblock-status', adblockStatus);
+}
+
+function applyAdblock() {
+  if (!blocker) return;
+  const enabled = !!settings.get('adblock');
+  for (const ses of [session.defaultSession, privateSession]) {
+    if (!ses) continue;
+    try {
+      if (enabled) {
+        if (!adblockRegistered.has(ses)) {
+          blocker.enableBlockingInSession(ses);
+          adblockRegistered.add(ses);
+        }
+      } else if (blocker.isBlockingEnabled(ses)) {
+        blocker.disableBlockingInSession(ses);
+        adblockRegistered.delete(ses);
+      }
+    } catch (err) {
+      console.warn('Adblock toggle failed:', err.message);
+    }
+  }
+}
+
+function newtabData(sender) {
+  const engine = SEARCH_ENGINES[settings.get('searchEngine')] || SEARCH_ENGINES.duckduckgo;
+  return {
+    topSites: history.topSites(8).map((s) => ({
+      ...s,
+      initial: (s.title || s.host || '?').trim().charAt(0).toUpperCase()
+    })),
+    bookmarks: bookmarks.items.slice(0, 8),
+    recent: history.list('', 5),
+    searchEngine: engine.name,
+    greeting: greetingText(),
+    private: false
+  };
+}
+
+function greetingText() {
+  const hour = new Date().getHours();
+  if (hour < 5) return 'Доброй ночи';
+  if (hour < 12) return 'Доброе утро';
+  if (hour < 18) return 'Добрый день';
+  return 'Добрый вечер';
+}
+
+function registerIpc() {
+  ipcMain.handle('ui:ready', () => {
+    broadcast('settings', settings.all());
+    broadcast('adblock-status', adblockStatus);
+    broadcast('app-info', appInfo());
+    return {
+      state: tabs.state(),
+      settings: settings.all(),
+      downloads: serializableDownloads(),
+      info: appInfo()
+    };
+  });
+
+  ipcMain.handle('ui:metrics', (event, metrics) => {
+    if (tabs) tabs.setMetrics(metrics || {});
+  });
+
+  ipcMain.handle('ui:overlay', async (event, open) => {
+    if (!tabs) return false;
+    await tabs.setOverlay(!!open);
+    return tabs.overlay;
+  });
+
+  ipcMain.handle('state:get', () => tabs.state());
+
+  ipcMain.handle('tab:new', (event, payload = {}) => {
+    const tab = tabs.create({
+      url: payload.url || NEWTAB_URL,
+      private: !!payload.private,
+      activate: payload.activate !== false
+    });
+    return tab ? tab.id : null;
+  });
+
+  ipcMain.handle('tab:close', (event, id) => {
+    tabs.close(Number(id));
+  });
+
+  ipcMain.handle('tab:activate', (event, id) => {
+    tabs.activate(Number(id));
+  });
+
+  ipcMain.handle('tab:navigate', (event, payload = {}) => {
+    const url = normalizeInput(payload.url, settings.get('searchEngine'));
+    if (url) tabs.navigate(url);
+  });
+
+  ipcMain.handle('tab:action', (event, payload = {}) => {
+    const action = payload.action;
+    if (action === 'back') tabs.goBack();
+    else if (action === 'forward') tabs.goForward();
+    else if (action === 'reload') tabs.reload();
+    else if (action === 'stop') tabs.stop();
+    else if (action === 'home') tabs.navigate(tabs.defaultUrl());
+    else if (action === 'desktop') tabs.toggleDesktop();
+    else if (action === 'reader') tabs.reader();
+    else if (action === 'find') tabs.find(payload.text, payload.forward !== false);
+    else if (action === 'find-stop') tabs.stopFind();
+  });
+
+  ipcMain.handle('tab:thumbnails', () => tabs.thumbnails());
+
+  ipcMain.handle('history:list', (event, payload = {}) => ({
+    items: history.list(payload.query || '', payload.limit || 300)
+  }));
+
+  ipcMain.handle('history:clear', () => {
+    history.clear();
+    broadcast('history-changed');
+    return true;
+  });
+
+  ipcMain.handle('history:remove', (event, url) => {
+    history.remove(url);
+    broadcast('history-changed');
+    return true;
+  });
+
+  ipcMain.handle('bookmarks:list', () => ({ items: bookmarks.items }));
+
+  ipcMain.handle('bookmarks:toggle', (event, payload = {}) => {
+    const tab = tabs.active;
+    const url = payload.url || (tab && isHttp(tab.url) ? tab.url : '');
+    if (!url) return false;
+    const added = bookmarks.toggle(url, payload.title || tab?.title || prettyUrl(url), tab?.favicon || '');
+    notifyState();
+    return added;
+  });
+
+  ipcMain.handle('bookmarks:remove', (event, url) => {
+    bookmarks.remove(url);
+    notifyState();
+    return true;
+  });
+
+  ipcMain.handle('settings:get', () => settings.all());
+
+  ipcMain.handle('settings:set', (event, payload = {}) => {
+    const allowed = new Set([
+      'searchEngine',
+      'adblock',
+      'theme',
+      'historyEnabled',
+      'suggestions',
+      'mobileSite',
+      'restoreTabs'
+    ]);
+    if (!allowed.has(payload.key)) return settings.all();
+    settings.set(payload.key, payload.value);
+    if (payload.key === 'theme') {
+      applyTheme(payload.value);
+      mainWindow?.setBackgroundColor(windowBackground());
+    }
+    if (payload.key === 'adblock') applyAdblock();
+    broadcast('settings', settings.all());
+    notifyState();
+    return settings.all();
+  });
+
+  // Remote suggestions are fetched at most once per query and reused for the
+  // lifetime of the app, so revisiting a query opens instantly.
+  const suggestCache = new Map();
+
+  ipcMain.handle('suggest', async (event, payload = {}) => {
+    const query = String(payload.query || '').trim();
+    if (!query) return [];
+    const results = [];
+    const seen = new Set();
+
+    const local = [...bookmarks.items, ...history.entries]
+      .filter((e) => {
+        const q = query.toLowerCase();
+        return (e.url || '').toLowerCase().includes(q) || (e.title || '').toLowerCase().includes(q);
+      })
+      .slice(0, 5);
+
+    for (const entry of local) {
+      if (seen.has(entry.url)) continue;
+      seen.add(entry.url);
+      results.push({
+        type: 'history',
+        title: entry.title || prettyUrl(entry.url),
+        url: entry.url
+      });
+    }
+
+    const engine = SEARCH_ENGINES[settings.get('searchEngine')] || SEARCH_ENGINES.duckduckgo;
+    const cacheKey = `${settings.get('searchEngine')}\u0000${query}`;
+    if (settings.get('suggestions') && engine.suggest && suggestCache.has(cacheKey)) {
+      for (const phrase of suggestCache.get(cacheKey)) {
+        const url = searchUrl(phrase, settings.get('searchEngine'));
+        if (seen.has(url)) continue;
+        seen.add(url);
+        results.push({ type: 'search', title: phrase, url });
+      }
+    } else if (settings.get('suggestions') && engine.suggest) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 2500);
+        const response = await fetch(engine.suggest.replace('%s', encodeURIComponent(query)), {
+          signal: controller.signal,
+          headers: { 'User-Agent': 'Mozilla/5.0' }
+        });
+        clearTimeout(timer);
+        if (response.ok) {
+          const data = await response.json();
+          const phrases = Array.isArray(data)
+            ? data.map((item) => (typeof item === 'string' ? item : item.phrase)).filter(Boolean)
+            : [];
+          if (suggestCache.size > 200) suggestCache.clear();
+          suggestCache.set(cacheKey, phrases);
+          for (const phrase of phrases.slice(0, 6)) {
+            const url = searchUrl(phrase, settings.get('searchEngine'));
+            if (seen.has(url)) continue;
+            seen.add(url);
+            results.push({ type: 'search', title: phrase, url });
+          }
+        }
+      } catch {
+        /* offline — local results are enough */
+      }
+    }
+
+    const direct = normalizeInput(query, settings.get('searchEngine'));
+    if (direct) {
+      const isUrl = isHttp(direct) && !direct.includes('/search?') && !direct.includes('/?q=');
+      results.unshift({
+        type: isUrl ? 'url' : 'search',
+        title: isUrl ? direct : `Искать «${query}»`,
+        url: direct,
+        primary: true
+      });
+    }
+    return results.slice(0, 9);
+  });
+
+  ipcMain.handle('downloads:list', () => serializableDownloads());
+
+  ipcMain.handle('downloads:action', async (event, payload = {}) => {
+    const entry = downloads.get(Number(payload.id));
+    if (!entry) return false;
+    const { item, record } = entry;
+    if (payload.action === 'cancel') item.cancel();
+    else if (payload.action === 'pause') item.pause();
+    else if (payload.action === 'resume' && item.canResume()) item.resume();
+    else if (payload.action === 'open') {
+      await shell.openPath(record.savePath);
+    } else if (payload.action === 'show') {
+      shell.showItemInFolder(record.savePath);
+    } else if (payload.action === 'clear') {
+      downloads.delete(Number(payload.id));
+      notifyDownloads();
+    }
+    return true;
+  });
+
+  ipcMain.handle('newtab:data', (event) => {
+    const senderUrl = event.senderFrame?.url || event.sender.getURL();
+    if (!senderUrl.includes('/newtab.html')) return null;
+    return newtabData(event.sender);
+  });
+
+  ipcMain.handle('newtab:search', (event, payload = {}) => {
+    const senderUrl = event.senderFrame?.url || event.sender.getURL();
+    if (!senderUrl.includes('/newtab.html')) return;
+    const url = normalizeInput(payload.query, settings.get('searchEngine'));
+    if (url) tabs.navigate(url);
+  });
+
+  ipcMain.handle('page:navigate', (event, payload = {}) => {
+    const url = normalizeInput(payload.url, settings.get('searchEngine'));
+    if (!url) return;
+    const tab = tabs.list().find((t) => t.wc === event.sender);
+    if (tab) tabs.load(tab, url);
+    else tabs.navigate(url);
+  });
+
+  ipcMain.handle('page:new-tab', (event, payload = {}) => {
+    const url = normalizeInput(payload.url, settings.get('searchEngine'));
+    tabs.create({ url: url || NEWTAB_URL, activate: payload.activate !== false });
+  });
+
+  ipcMain.handle('reader:get', (event, id) => {
+    const senderUrl = event.senderFrame?.url || event.sender.getURL();
+    if (!senderUrl.includes('/reader.html')) return null;
+    return tabs.getReader(id);
+  });
+
+  ipcMain.handle('reader:open-original', (event, payload = {}) => {
+    const tab = tabs.list().find((t) => t.wc === event.sender);
+    if (!tab) return;
+    if (payload.url && isHttp(payload.url)) tabs.load(tab, payload.url);
+    else tab.wc.navigationHistory.goBack();
+  });
+
+  ipcMain.handle('error:get', (event, id) => {
+    const senderUrl = event.senderFrame?.url || event.sender.getURL();
+    if (!senderUrl.includes('/error.html')) return null;
+    return tabs.getError(id);
+  });
+
+  ipcMain.handle('error:retry', (event, payload = {}) => {
+    const tab = tabs.list().find((t) => t.wc === event.sender);
+    if (tab && payload.url) tabs.load(tab, payload.url);
+  });
+
+  ipcMain.handle('error:home', (event) => {
+    const tab = tabs.list().find((t) => t.wc === event.sender);
+    if (tab) tabs.load(tab, NEWTAB_URL);
+  });
+
+  ipcMain.handle('app:info', () => appInfo());
+
+  ipcMain.handle('app:open-external', (event, url) => {
+    if (/^https?:/i.test(url)) shell.openExternal(url);
+  });
+
+  ipcMain.handle('app:quit', () => {
+    app.quit();
+  });
+
+  // Gestures arrive from the page preload of whichever tab was swiped.
+  ipcMain.on('page:gesture', (event, payload = {}) => {
+    if (!tabs) return;
+    const tab = tabs.list().find((t) => t.wc === event.sender);
+    if (!tab) return;
+    if (payload.type === 'back') tabs.goBack();
+    else if (payload.type === 'forward') tabs.goForward();
+    else if (payload.type === 'reload') tab.wc.reload();
+  });
+}
+
+function appInfo() {
+  return {
+    name: 'Adwa',
+    version: app.getVersion(),
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    node: process.versions.node,
+    platform: process.platform,
+    arch: process.arch,
+    adblock: adblockStatus,
+    ua: process.versions.chrome
+  };
+}
+
+app.whenReady().then(() => {
+  settings = new Settings(userDataPath());
+  if (process.env.ADWA_THEME) settings.set('theme', process.env.ADWA_THEME);
+  history = new History(userDataPath());
+  bookmarks = new Bookmarks(userDataPath());
+  sessionStore = new JsonStore(path.join(userDataPath(), 'session.json'), { tabs: [], activeUrl: null });
+
+  nativeTheme.themeSource = 'system';
+  applyTheme(settings.get('theme') || 'auto');
+  nativeTheme.on('updated', () => {
+    mainWindow?.setBackgroundColor(windowBackground());
+    broadcast('theme-changed', nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
+  });
+
+  privateSession = session.fromPartition(PRIVATE_PARTITION);
+  setupSession(session.defaultSession);
+  setupSession(privateSession);
+
+  registerIpc();
+  createWindow();
+  initAdblock();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('before-quit', () => {
+  quitting = true;
+  saveSession();
+  try {
+    settings.store.flush();
+    history.store.flush();
+    bookmarks.store.flush();
+  } catch {
+    /* ignore */
+  }
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught exception:', err);
+});

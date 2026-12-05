@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data: http: https:; style-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Режим чтения</title>
+    <link rel="stylesheet" href="reader.css" />
+  </head>
+  <body>
+    <div id="progress" class="progress"><span id="progressFill"></span></div>
+    <main class="reader">
+      <header id="head" class="head" hidden>
+        <div id="site" class="site"></div>
+        <h1 id="title" class="title"></h1>
+        <div id="meta" class="meta"></div>
+      </header>
+      <article id="content" class="content"></article>
+      <footer id="foot" class="foot" hidden>
+        <div class="end-mark"><span></span></div>
+        <button id="original" class="primary-btn" type="button">Читать на сайте</button>
+      </footer>
+      <div id="error" class="error" hidden>
+        <div class="error-icon" id="errorIcon"></div>
+        <div class="error-title">Не удалось извлечь статью</div>
+        <div class="error-text">Попробуйте открыть страницу в обычном режиме</div>
+        <button id="originalError" class="primary-btn" type="button">Открыть страницу</button>
+      </div>
+    </main>
+    <script src="icons.js"></script>
+    <script src="reader.js"></script>
+  </body>
+</html>

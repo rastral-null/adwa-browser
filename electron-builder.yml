@@ -1,0 +1,66 @@
+appId: org.adwa.Browser
+productName: Adwa
+copyright: Copyright © 2026 Adwa contributors
+
+directories:
+  output: dist
+  buildResources: build
+
+files:
+  - package.json
+  - src/**/*
+  - "!**/*.map"
+
+asarUnpack:
+  - node_modules/@ghostery/**/*
+  - node_modules/@mozilla/**/*
+
+linux:
+  target:
+    - target: AppImage
+      arch: [arm64]
+    - target: deb
+      arch: [arm64]
+    - target: rpm
+      arch: [arm64]
+  category: Network;WebBrowser;
+  # Ties running windows to the .desktop entry (WM_CLASS / app id).
+  syncDesktopName: true
+  icon: build/icon.png
+  synopsis: Beautiful mobile web browser for Adwaita (Phosh)
+  description: |
+    Adwa is a touch-first web browser for GNOME Mobile / Phosh Linux phones.
+    It is built on the Chromium engine, follows the Adwaita design language,
+    and ships with tab management, private browsing, a built-in ad and
+    tracker blocker, reader mode and a clean start page.
+  desktop:
+    entry:
+      Name: Adwa
+      GenericName: Web Browser
+      Comment: Browse the web
+      Categories: Network;WebBrowser;
+      Keywords: browser;web;internet;adwaita;phosh;
+  mimeTypes:
+    - text/html
+    - application/xhtml+xml
+appImage:
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  # Packages carry no setuid helper, so start with the user namespace sandbox.
+  executableArgs: [--no-sandbox]
+deb:
+  artifactName: ${name}_${version}_${arch}.${ext}
+  executableArgs: [--no-sandbox]
+# electron-builder's default rpm dependency list uses rich deps
+# ("(libXtst or libXtst6)") that some rpmbuild versions reject; plain names work everywhere.
+rpm:
+  artifactName: ${name}-${version}.${arch}.${ext}
+  executableArgs: [--no-sandbox]
+  depends:
+    - gtk3
+    - libnotify
+    - nss
+    - libXScrnSaver
+    - libXtst
+    - xdg-utils
+    - at-spi2-core
+    - libuuid

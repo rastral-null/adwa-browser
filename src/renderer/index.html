@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data: http: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#fafafa" />
+    <title>Adwa</title>
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <div id="app">
+      <div id="backdrop" class="backdrop" hidden aria-hidden="true">
+        <img id="backdropImage" class="backdrop-image" alt="" />
+        <div class="backdrop-dim"></div>
+      </div>
+
+      <header id="topbar" class="topbar">
+        <div id="omnibox" class="omnibox" role="button" tabindex="0" aria-label="Адресная строка">
+          <span id="omniIcon" class="omnibox-icon"></span>
+          <span class="omnibox-texts">
+            <span id="omniTitle" class="omnibox-title">Поиск или адрес</span>
+            <span id="omniHost" class="omnibox-host"></span>
+          </span>
+          <span id="omniBadge" class="omnibox-badge" hidden></span>
+          <button id="reloadBtn" class="omnibox-action" type="button" aria-label="Обновить"></button>
+        </div>
+      </header>
+
+      <div id="findbar" class="findbar" hidden>
+        <span class="findbar-icon" id="findIcon"></span>
+        <input id="findInput" class="findbar-input" type="search" placeholder="Найти на странице" autocomplete="off" spellcheck="false" />
+        <span id="findCount" class="findbar-count"></span>
+        <button id="findPrev" class="icon-btn" type="button" aria-label="Предыдущее совпадение"></button>
+        <button id="findNext" class="icon-btn" type="button" aria-label="Следующее совпадение"></button>
+        <button id="findClose" class="icon-btn" type="button" aria-label="Закрыть поиск"></button>
+      </div>
+
+      <nav id="bottombar" class="bottombar">
+        <button class="bar-btn" data-nav="back" type="button" aria-label="Назад">
+          <span class="bar-icon"></span><span class="bar-label">Назад</span>
+        </button>
+        <button class="bar-btn" data-nav="forward" type="button" aria-label="Вперёд">
+          <span class="bar-icon"></span><span class="bar-label">Вперёд</span>
+        </button>
+        <button class="bar-btn" id="tabsBtn" type="button" aria-label="Вкладки">
+          <span class="bar-icon"></span><span class="bar-label">Вкладки</span>
+          <span id="tabCount" class="tab-count" hidden></span>
+        </button>
+        <button class="bar-btn" id="menuBtn" type="button" aria-label="Меню">
+          <span class="bar-icon"></span><span class="bar-label">Меню</span>
+        </button>
+      </nav>
+
+      <div id="sheetLayer" class="sheet-layer" hidden>
+        <div class="sheet-scrim"></div>
+
+        <section id="omniSheet" class="sheet omni-sheet" hidden>
+          <div class="sheet-grip"></div>
+          <div class="omni-edit-row">
+            <span class="omni-edit-icon" id="omniEditIcon"></span>
+            <input
+              id="omniInput"
+              class="omni-input"
+              type="text"
+              inputmode="url"
+              enterkeyhint="go"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              placeholder="Поиск или адрес"
+            />
+            <button id="omniClear" class="icon-btn omni-clear" type="button" aria-label="Очистить"></button>
+            <button id="omniCancel" class="text-btn" type="button">Отмена</button>
+          </div>
+          <div class="engine-row">
+            <span class="engine-chip" id="engineChip"></span>
+            <span class="engine-hint">Поиск в интернете</span>
+          </div>
+          <div id="suggestions" class="suggestions"></div>
+        </section>
+
+        <section id="tabsSheet" class="sheet tabs-sheet" hidden>
+          <div class="sheet-grip"></div>
+          <div class="sheet-head">
+            <h2 class="sheet-title">Вкладки</h2>
+            <span id="tabsMeta" class="sheet-meta"></span>
+          </div>
+          <div id="tabsGrid" class="tabs-grid"></div>
+          <div class="tabs-actions">
+            <button id="newTabBtn" class="wide-btn primary" type="button">
+              <span class="btn-icon"></span> Новая вкладка
+            </button>
+            <button id="newPrivateBtn" class="wide-btn" type="button">
+              <span class="btn-icon"></span> Приватная
+            </button>
+          </div>
+        </section>
+
+        <section id="menuSheet" class="sheet menu-sheet" hidden>
+          <div class="sheet-grip"></div>
+          <div class="menu-head">
+            <div class="menu-head-icon" id="menuFavicon">A</div>
+            <div class="menu-head-text">
+              <div id="menuTitle" class="menu-title">Новая вкладка</div>
+              <div id="menuHost" class="menu-host"></div>
+            </div>
+            <button id="menuClose" class="icon-btn" type="button" aria-label="Закрыть"></button>
+          </div>
+          <div id="menuList" class="menu-list"></div>
+        </section>
+
+        <section id="listSheet" class="sheet list-sheet" hidden>
+          <div class="sheet-grip"></div>
+          <div class="list-head">
+            <button id="listBack" class="icon-btn" type="button" aria-label="Назад"></button>
+            <h2 id="listTitle" class="sheet-title">История</h2>
+            <button id="listAction" class="text-btn danger" type="button" hidden>Очистить</button>
+          </div>
+          <div id="listSearchWrap" class="list-search" hidden>
+            <span class="list-search-icon"></span>
+            <input id="listSearch" class="list-search-input" type="search" placeholder="Поиск" autocomplete="off" spellcheck="false" />
+          </div>
+          <div id="listContent" class="list-content"></div>
+        </section>
+
+        <section id="settingsSheet" class="sheet settings-sheet" hidden>
+          <div class="sheet-grip"></div>
+          <div class="list-head">
+            <button id="settingsBack" class="icon-btn" type="button" aria-label="Назад"></button>
+            <h2 class="sheet-title">Настройки</h2>
+            <span class="head-spacer"></span>
+          </div>
+          <div id="settingsContent" class="settings-content"></div>
+        </section>
+      </div>
+
+      <div id="toast" class="toast" hidden></div>
+    </div>
+    <script src="icons.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

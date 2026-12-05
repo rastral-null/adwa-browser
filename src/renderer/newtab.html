@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data: http: https:; style-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#fafafa" />
+    <title>Новая вкладка</title>
+    <link rel="stylesheet" href="newtab.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="greeting">
+        <div class="greeting-top">
+          <span id="greeting" class="greeting-text">Добрый день</span>
+          <span class="brand" aria-label="Adwa">A</span>
+        </div>
+        <div class="clock" id="clock"></div>
+      </header>
+
+      <div class="search" id="searchBox">
+        <span class="search-icon" id="searchIcon"></span>
+        <input
+          id="q"
+          class="search-input"
+          type="text"
+          inputmode="search"
+          enterkeyhint="go"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          placeholder="Поиск или адрес"
+        />
+        <button id="go" class="search-go" type="button" aria-label="Перейти"></button>
+      </div>
+      <div class="search-hint">
+        Поиск в <b id="engine">DuckDuckGo</b> · <span id="privacy">приватно</span>
+      </div>
+
+      <div class="wide">
+        <section id="quickSection" class="section" hidden>
+          <h2 class="section-title">Часто посещаемые</h2>
+          <div id="quickGrid" class="quick-grid"></div>
+        </section>
+
+        <section id="recentSection" class="section" hidden>
+          <h2 class="section-title">Недавние</h2>
+          <div id="recentList" class="recent-list"></div>
+        </section>
+      </div>
+
+      <div id="emptyHint" class="empty-hint" hidden>
+        <div class="empty-icon" id="emptyIcon"></div>
+        <div class="empty-title">Начните с поиска</div>
+        <div class="empty-text">Здесь появятся сайты, которые вы посещаете чаще всего</div>
+      </div>
+
+      <footer class="foot">
+        <span>Adwa</span>
+        <span class="dot"></span>
+        <span id="engineFoot">Chromium</span>
+      </footer>
+    </main>
+    <script src="icons.js"></script>
+    <script src="newtab.js"></script>
+  </body>
+</html>

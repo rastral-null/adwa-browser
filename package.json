@@ -1,0 +1,32 @@
+{
+  "name": "adwa-browser",
+  "productName": "Adwa",
+  "desktopName": "adwa-browser.desktop",
+  "version": "0.1.0",
+  "description": "A beautiful mobile browser for Adwaita (Phosh / GNOME Mobile), built on the Chromium engine.",
+  "author": {
+    "name": "Adwa contributors",
+    "email": "adwa@users.noreply.github.com"
+  },
+  "homepage": "https://github.com/rastral-null/adwa-browser",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rastral-null/adwa-browser.git"
+  },
+  "license": "MIT",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "start:windowed": "ADWA_WINDOWED=1 electron .",
+    "dist": "electron-builder --linux --arm64",
+    "dist:x64": "electron-builder --linux --x64"
+  },
+  "dependencies": {
+    "@ghostery/adblocker-electron": "^2.20.3",
+    "@mozilla/readability": "^0.6.0"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "^26.18.0"
+  }
+}
