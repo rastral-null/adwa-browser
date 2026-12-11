@@ -1,12 +1,11 @@
 #!/bin/bash
 # Installed as the rpm/deb post-remove scriptlet. Same as electron-builder's
-# stock version without the /usr/bin/ischroot guard, which would turn into a
-# package dependency on distributions that do not ship ischroot.
+# stock version without the /usr/bin/ischroot guard (which would turn into a
+# package dependency on distributions that do not ship ischroot) and without
+# update-alternatives (see after-install).
 
-# Delete the link to the binary
-if type update-alternatives >/dev/null 2>&1; then
-    update-alternatives --remove '${executable}' '/opt/${sanitizedProductName}/${executable}'
-else
+# Delete the link to the binary. Mirrors the symlink made by after-install.
+if [ -L '/usr/bin/${executable}' ]; then
     rm -f '/usr/bin/${executable}'
 fi
 

@@ -1,21 +1,18 @@
 #!/bin/bash
 # Installed as the rpm/deb post-install scriptlet.
 #
-# This is electron-builder's stock after-install with one change: it never
-# references /usr/bin/ischroot. Some distributions (ALT Linux, for one) have no
+# This is electron-builder's stock after-install with two changes: it never
+# references /usr/bin/ischroot, and it links the binary with plain ln instead
+# of update-alternatives. Some distributions (ALT Linux, for one) have no
 # ischroot at all, and rpm records every absolute path a scriptlet touches as a
 # package dependency, so the stock script would make the package uninstallable
 # there. The AppArmor block is irrelevant on those systems anyway.
 
-if type update-alternatives >/dev/null 2>&1; then
-    # Remove previous link if it doesn't use update-alternatives
-    if [ -L '/usr/bin/${executable}' -a -e '/usr/bin/${executable}' -a "`readlink '/usr/bin/${executable}'`" != '/etc/alternatives/${executable}' ]; then
-        rm -f '/usr/bin/${executable}'
-    fi
-    update-alternatives --install '/usr/bin/${executable}' '${executable}' '/opt/${sanitizedProductName}/${executable}' 100 || ln -sf '/opt/${sanitizedProductName}/${executable}' '/usr/bin/${executable}'
-else
-    ln -sf '/opt/${sanitizedProductName}/${executable}' '/usr/bin/${executable}'
-fi
+# A plain symlink, not update-alternatives: some distributions (ALT Linux)
+# ship an update-alternatives that is a symlink to /bin/true, which "succeeds"
+# without creating anything, so the binary would never land in PATH.
+rm -f '/usr/bin/${executable}'
+ln -sf '/opt/${sanitizedProductName}/${executable}' '/usr/bin/${executable}'
 
 # Check if user namespaces are supported by the kernel and working with a quick test:
 if ! { [[ -L /proc/self/ns/user ]] && unshare --user true; }; then
