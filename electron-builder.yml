@@ -26,7 +26,9 @@ linux:
   category: Network;WebBrowser;
   # Ties running windows to the .desktop entry (WM_CLASS / app id).
   syncDesktopName: true
-  icon: build/icon.png
+  # scripts/make-sizes.js writes build/icons/<size>x<size>; electron-builder
+  # ships every size into hicolor so Phosh picks a crisp one for its grid.
+  icon: build/icons
   synopsis: Beautiful mobile web browser for Adwaita (Phosh)
   description: |
     Adwa is a touch-first web browser for GNOME Mobile / Phosh Linux phones.
@@ -50,11 +52,17 @@ appImage:
 deb:
   artifactName: ${name}_${version}_${arch}.${ext}
   executableArgs: [--no-sandbox]
+  # Stock scripts probe /usr/bin/ischroot, which rpm turns into a hard
+  # dependency; the copies in build/linux drop that probe.
+  afterInstall: build/linux/after-install.sh
+  afterRemove: build/linux/after-remove.sh
 # electron-builder's default rpm dependency list uses rich deps
 # ("(libXtst or libXtst6)") that some rpmbuild versions reject; plain names work everywhere.
 rpm:
   artifactName: ${name}-${version}.${arch}.${ext}
   executableArgs: [--no-sandbox]
+  afterInstall: build/linux/after-install.sh
+  afterRemove: build/linux/after-remove.sh
   depends:
     - gtk3
     - libnotify

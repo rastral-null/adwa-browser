@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=Adwa
+GenericName=Web Browser
+Comment=Browse the web
+Exec=adwa-browser %U
+Terminal=false
+Type=Application
+Icon=adwa-browser
+StartupWMClass=adwa-browser
+Categories=Network;WebBrowser;
+Keywords=browser;web;internet;adwaita;phosh;
+MimeType=text/html;application/xhtml+xml;

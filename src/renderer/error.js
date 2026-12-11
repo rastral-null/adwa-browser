@@ -72,4 +72,13 @@ async function init() {
   els.home.addEventListener('click', () => api.home());
 }
 
-document.addEventListener('DOMContentLoaded', init);
+document.addEventListener('DOMContentLoaded', () => {
+  // Reveal only once the stylesheet is applied (see error.css). `styleSheets`
+  // lists the <link> as soon as it is parsed, before it has loaded, so ask the
+  // sheet itself whether it carries rules.
+  const reveal = () => document.documentElement.classList.add('ready');
+  const sheet = document.querySelector('link[rel="stylesheet"]');
+  if (sheet && sheet.sheet && sheet.sheet.cssRules.length) reveal();
+  else window.addEventListener('load', reveal, { once: true });
+  init();
+});

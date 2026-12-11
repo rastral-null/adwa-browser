@@ -40,10 +40,24 @@ away — see [Languages](#languages).
 ## Screenshots
 
 <p align="center">
-  <img src="build/screenshot-tabs.png" width="24%" alt="Tabs" />
-  <img src="build/screenshot-omnibox.png" width="24%" alt="Address bar" />
-  <img src="build/screenshot-menu.png" width="24%" alt="Menu" />
-  <img src="build/screenshot-error.png" width="24%" alt="Error page" />
+  <img src="build/screenshot-newtab.png" width="19%" alt="Start page" />
+  <img src="build/screenshot-omnibox.png" width="19%" alt="Address bar" />
+  <img src="build/screenshot-tabs.png" width="19%" alt="Tabs" />
+  <img src="build/screenshot-menu.png" width="19%" alt="Menu" />
+  <img src="build/screenshot-reader.png" width="19%" alt="Reader mode" />
+</p>
+<p align="center">
+  <img src="build/screenshot-error.png" width="19%" alt="Error page" />
+</p>
+<p align="center">
+  <img src="build/ru/screenshot-newtab.png" width="19%" alt="Стартовая страница" />
+  <img src="build/ru/screenshot-omnibox.png" width="19%" alt="Адресная строка" />
+  <img src="build/ru/screenshot-tabs.png" width="19%" alt="Вкладки" />
+  <img src="build/ru/screenshot-menu.png" width="19%" alt="Меню" />
+  <img src="build/ru/screenshot-reader.png" width="19%" alt="Режим чтения" />
+</p>
+<p align="center">
+  <img src="build/ru/screenshot-error.png" width="19%" alt="Страница ошибки" />
 </p>
 
 ## Install
@@ -109,6 +123,17 @@ npm run dist                    # AppImage + deb + rpm for arm64 into dist/
 
 In the cloud: every push to `main` makes GitHub Actions build the packages and
 upload them as a workflow artifact; pushing a `v*` tag also publishes a release.
+
+### App icon in the launcher
+
+`npm run icons` renders every hicolor size (16–512 px) from `build/icon.png`;
+`electron-builder.yml` ships them all, so the app grid gets a crisp Adwa tile.
+To show the launcher and icon without installing the package (for example while
+running from source), use:
+
+```sh
+bash scripts/install-icon.sh    # writes to /usr/share via sudo/pkexec
+```
 
 ## Project layout
 

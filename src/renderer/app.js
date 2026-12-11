@@ -25,6 +25,7 @@ const state = {
   overlay: null,
   listKind: null,
   findOpen: false,
+  pageBox: { top: 0, bottom: 0 },
   thumbs: {},
   suggestions: [],
   selectedSuggestion: -1,
@@ -63,7 +64,22 @@ function prettyUrl(url) {
   try {
     const u = new URL(url);
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
-    return u.hostname.replace(/^www\./, '') + (u.pathname === '/' ? '' : u.pathname) + u.search;
+    // Show readable paths ("/wiki/Браузер"), not percent-encoded soup.
+    const path = (() => {
+      try {
+        return decodeURI(u.pathname);
+      } catch {
+        return u.pathname;
+      }
+    })();
+    const search = (() => {
+      try {
+        return decodeURI(u.search);
+      } catch {
+        return u.search;
+      }
+    })();
+    return u.hostname.replace(/^www\./, '') + (path === '/' ? '' : path) + search;
   } catch {
     return '';
   }
@@ -518,6 +534,7 @@ function measure() {
       top += els.findbar.getBoundingClientRect().height;
     }
     const bottom = window.innerHeight - els.bottombar.getBoundingClientRect().top;
+    state.pageBox = { top, bottom };
     api.invoke('ui:metrics', { top, bottom, status: statusInset() });
   });
 }
@@ -551,7 +568,13 @@ async function openOverlay(kind, render) {
     list: els.listSheet,
     settings: els.settingsSheet
   }[kind];
-  if (sheet) sheet.hidden = false;
+  if (sheet) {
+    sheet.hidden = false;
+    // Sheets are modal dialogs for assistive technology, like every other
+    // browser's menu: the page behind them is inert while one is open.
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.setAttribute('role', 'dialog');
+  }
   // Restart the entrance animation on every open, including sheet switches.
   els.sheetLayer.classList.remove('closing');
   els.backdrop.classList.remove('closing');
@@ -626,14 +649,22 @@ async function openOmni() {
   const tab = activeTab();
   await openOverlay('omni');
   els.engineChip.innerHTML = `${icon('search')}<span>${esc(engineName())}</span>`;
-  const value = tab && isHttpUrl(tab.url) ? tab.url : '';
+  // Show the readable address, not the percent-encoded one: tapping the bar
+  // and getting `%D0%91…` is unreadable on a phone. Typing still works, since
+  // only a bare host/path is pre-filled.
+  const value = tab && isHttpUrl(tab.url) ? prettyUrl(tab.url) : '';
   els.omniInput.value = value;
   updateOmniClear();
   loadSuggestions('');
   // Focus synchronously: a delayed focus races with the window regaining
   // keyboard focus and leaves the field empty. The OSK follows the focus.
   els.omniInput.focus();
-  if (value) els.omniInput.select();
+  if (value) {
+    // Select the whole address but show its start: `select()` alone scrolls the
+    // field to the caret, so a long URL opened mid-string and looked broken.
+    els.omniInput.setSelectionRange(0, value.length);
+    els.omniInput.scrollLeft = 0;
+  }
 }
 
 async function loadSuggestions(query) {
@@ -742,24 +773,28 @@ function renderTabsGrid() {
     els.tabsGrid.innerHTML = '';
     return;
   }
+  // Newest first, like every other tab switcher; `item`, not `t`, because `t`
+  // is the translation helper used inside the markup.
   els.tabsGrid.innerHTML = state.tabs
-    .map((t, index) => {
-      const thumb = state.thumbs[t.id];
-      const letter = esc((t.host || t.title || 'A').trim().charAt(0).toUpperCase() || 'A');
+    .slice()
+    .reverse()
+    .map((item, index) => {
+      const thumb = state.thumbs[item.id];
+      const letter = esc((item.host || item.title || 'A').trim().charAt(0).toUpperCase() || 'A');
       return `
-      <button class="tab-card ${t.id === state.activeId ? 'active' : ''} ${t.private ? 'private' : ''}" type="button" data-tab-id="${t.id}" style="animation-delay: ${Math.min(index, 8) * 34}ms">
+      <button class="tab-card ${item.id === state.activeId ? 'active' : ''} ${item.private ? 'private' : ''}" type="button" data-tab-id="${item.id}" style="animation-delay: ${Math.min(index, 8) * 34}ms">
         <span class="tab-frame">
-          ${thumb ? `<img class="tab-thumb" src="${thumb}" alt="" />` : `<span class="tab-fallback">${t.private ? icon('mask', 'fallback-mask') : letter}</span>`}
-          ${tab.private ? `<span class="tab-private-badge">${icon('mask')}${esc(t('tabs.privateBadge'))}</span>` : ''}
+          ${thumb ? `<img class="tab-thumb" src="${thumb}" alt="" />` : `<span class="tab-fallback">${item.private ? icon('mask', 'fallback-mask') : letter}</span>`}
+          ${item.private ? `<span class="tab-private-badge">${icon('mask')}${esc(t('tabs.privateBadge'))}</span>` : ''}
           <span class="tab-top">
-            ${t.id === state.activeId ? `<span class="tab-check" aria-label="${esc(t('tabs.current'))}">${icon('check')}</span>` : ''}
-            <span class="tab-close" data-close-tab="${t.id}" role="button" aria-label="${esc(t('tabs.close'))}">${icon('close')}</span>
+            ${item.id === state.activeId ? `<span class="tab-check" aria-label="${esc(t('tabs.current'))}">${icon('check')}</span>` : ''}
+            <span class="tab-close" data-close-tab="${item.id}" role="button" aria-label="${esc(t('tabs.close'))}">${icon('close')}</span>
           </span>
         </span>
         <span class="tab-card-bar">
           <span class="tab-card-text">
-            <span class="tab-card-title">${esc(t.title)}</span>
-            <span class="tab-card-host">${esc(t.host || t.displayUrl || '')}</span>
+            <span class="tab-card-title">${esc(item.title)}</span>
+            <span class="tab-card-host">${esc(item.host || '')}</span>
           </span>
         </span>
       </button>`;
@@ -1129,12 +1164,13 @@ function toggleRow(key, title, sub, value) {
 
 function renderSettings() {
   const s = state.settings || {};
+  // The ready state needs no caption: the row title already says what it does.
   const adblockSub =
     state.adblock === 'error'
       ? t('settings.adblockError')
       : state.adblock === 'loading'
         ? t('settings.adblockLoading')
-        : t('settings.adblock');
+        : t('settings.adblockHint');
   const theme = s.theme || 'auto';
 
   const engineOptions = Object.entries(ENGINES)

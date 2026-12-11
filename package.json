@@ -19,7 +19,8 @@
     "start": "electron .",
     "start:windowed": "ADWA_WINDOWED=1 electron .",
     "dist": "electron-builder --linux --arm64 --publish never",
-    "dist:x64": "electron-builder --linux --x64 --publish never"
+    "dist:x64": "electron-builder --linux --x64 --publish never",
+    "icons": "node scripts/make-sizes.js"
   },
   "dependencies": {
     "@ghostery/adblocker-electron": "^2.20.3",

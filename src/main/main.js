@@ -178,11 +178,14 @@ function createWindow() {
     });
   }
   mainWindow.once('ready-to-show', () => {
-    if (!process.env.ADWA_SHOT) mainWindow.setOpacity(0);
-    mainWindow.show();
     if (process.env.ADWA_SHOT) {
+      mainWindow.show();
       runShot();
-    } else {
+      return;
+    }
+    mainWindow.setOpacity(0);
+    mainWindow.show();
+    {
       const splash = new BrowserWindow({
         width: fullscreen ? primary.size.width : Math.min(width, 460),
         height: fullscreen ? primary.size.height : Math.min(height, 920),
@@ -203,14 +206,18 @@ function createWindow() {
       // Keep the splash until the shell has painted, with a cap so a window
       // that never paints cannot leave it stranded.
       setTimeout(close, 3000);
-      mainWindow.once('show', () => {
-        setTimeout(() => {
-          if (!mainWindow || mainWindow.isDestroyed()) return;
-          // Fade in under the splash for a soft hand-off.
-          mainWindow.setOpacity(1);
-          setTimeout(close, 220);
-        }, 420);
-      });
+      // Fade the shell in under the splash for a soft hand-off. This must not
+      // wait for the window's 'show' event: show() is called just above, and a
+      // listener attached afterwards could miss it, leaving the window at
+      // opacity 0 (invisible, though running) for the whole session.
+      setTimeout(() => {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        mainWindow.setOpacity(1);
+        // Ask the compositor to raise us over whatever launched us.
+        mainWindow.moveTop();
+        mainWindow.focus();
+        setTimeout(close, 220);
+      }, 420);
     }
   });
   mainWindow.on('resize', () => tabs?.layout());
@@ -257,9 +264,28 @@ async function captureWithRetry(target, attempts = 10) {
   return null;
 }
 
+async function waitForAnimations(wc, timeout) {
+  const probe = `(() => {
+    const running = document.getAnimations().filter((a) => a.playState === 'running');
+    return running.length === 0 ? 0 : Math.min(4000, Math.max(...running.map((a) => a.effect?.getComputedTiming().endTime || 0)) + 100);
+  })()`;
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const wait = await wc.executeJavaScript(probe).catch(() => 0);
+    if (!wait) return;
+    await sleep(Math.min(wait, deadline - Date.now()));
+  }
+}
+
 async function runShot() {
   const target = process.env.ADWA_SHOT;
   const mode = process.env.ADWA_SHOT_MODE || '';
+  // Without a compositor (SSH, CI) the window cannot be shown, so pick a
+  // phone-sized surface for the shell before anything is measured.
+  if (process.env.ADWA_SHOT_VIEWPORT) {
+    const [width, height] = process.env.ADWA_SHOT_VIEWPORT.split('x').map(Number);
+    if (width > 0 && height > 0) mainWindow.setContentSize(width, height);
+  }
   try {
     await sleep(2600);
     if (process.env.ADWA_SHOT_URL && tabs && tabs.active && !process.env.ADWA_SHOT_ERROR) {
@@ -271,16 +297,26 @@ async function runShot() {
       await sleep(3500);
     }
     if (process.env.ADWA_SHOT_URL2 && tabs) {
-      tabs.create({ url: process.env.ADWA_SHOT_URL2, activate: false });
+      // Space-separated: the tab grid needs more than one extra tab.
+      for (const url of process.env.ADWA_SHOT_URL2.split(/\s+/).filter(Boolean)) {
+        tabs.create({ url, activate: false });
+      }
       await sleep(4000);
     }
     if (mode === 'reader') {
+      // The reader lives in the page view, which reloads onto reader.html.
       try {
         await tabs.reader();
       } catch {
         /* ignore */
       }
-      await sleep(2800);
+      await sleep(3200);
+      if (process.env.ADWA_SHOT_JS) {
+        const result = await mainWindow.webContents
+          .executeJavaScript(process.env.ADWA_SHOT_JS)
+          .catch(() => undefined);
+        if (result !== undefined) console.log('SHOTJS', result);
+      }
     } else if (mode === 'find') {
       try {
         await mainWindow.webContents.executeJavaScript('openFind()');
@@ -313,14 +349,17 @@ async function runShot() {
         );
         if (process.env.ADWA_SHOT_JS) {
           // executeJavaScript is not subject to the page's CSP, unlike eval.
-          await mainWindow.webContents.executeJavaScript(process.env.ADWA_SHOT_JS);
+          const result = await mainWindow.webContents.executeJavaScript(process.env.ADWA_SHOT_JS);
+          if (result !== undefined) console.log('SHOTJS', result);
         }
       } catch (err) {
         console.error('shot script failed', err);
       }
       await sleep(1600);
-    } else if (process.env.ADWA_SHOT_JS) {
-      // Run custom setup for the plain start-page shot too.
+    } else if (process.env.ADWA_SHOT_JS && !process.env.ADWA_SHOT_ERROR) {
+      // Run custom setup for the plain start-page shot too. The error page is
+      // only attached once the failed tab is shown, so scripts run on the shell
+      // would be torn down with the frame.
       try {
         await mainWindow.webContents.executeJavaScript(process.env.ADWA_SHOT_JS);
       } catch (err) {
@@ -337,6 +376,33 @@ async function runShot() {
       });
       await sleep(2200);
     }
+    if (process.env.ADWA_SHOT_JS_PAGE && tabs && tabs.active) {
+      // Probe the page view from the shell: page renderers are sandboxed and
+      // cannot be scripted through the shell's own webContents.
+      try {
+        console.log(
+          'SHOTJS',
+          await tabs.active.wc.executeJavaScript(process.env.ADWA_SHOT_JS_PAGE)
+        );
+      } catch (err) {
+        console.error('page shot script failed', err);
+      }
+    }
+    // Sheets are DOM in the shell and overlap the page view's area, so the
+    // shell has to paint them with the view hidden; everything else (start
+    // page, omnibox, reader) is page content and keeps the view visible.
+    const sheetMode =
+      !!process.env.ADWA_SHOT_MODE && !['omni', 'reader'].includes(process.env.ADWA_SHOT_MODE);
+    if (sheetMode && tabs) {
+      await tabs.setOverlay(true).catch(() => {});
+      await sleep(900);
+    }
+    // Nothing is on screen in a headless run, so Chromium throttles the shell's
+    // animations and a capture catches cards mid-fade. Let them finish first.
+    await waitForAnimations(mainWindow.webContents, 2500);
+    // The frame after a transform animation ends can still be composited with
+    // the old layer offset; give the compositor one more second to settle.
+    await sleep(1000);
     const chrome = await captureWithRetry(mainWindow.webContents);
     if (!chrome) throw new Error('chrome capture failed');
     fs.writeFileSync(target, chrome.toPNG());
@@ -495,27 +561,35 @@ const notifyDownloads = throttle(() => broadcast('downloads', serializableDownlo
 
 const adblockRegistered = new WeakSet();
 
+// The blocker's cosmetic-filter IPC handlers are global and it registers them
+// again for every session, which Electron refuses. The network listeners are
+// global too, so blocking once on the default session covers private tabs as
+// well and the blocker is never enabled twice.
+function enableBlocking(ses) {
+  if (!ses || adblockRegistered.has(ses)) return;
+  blocker.enableBlockingInSession(ses);
+  adblockRegistered.add(ses);
+}
+
 async function initAdblock() {
   try {
     const { ElectronBlocker } = require('@ghostery/adblocker-electron');
-    blocker = await ElectronBlocker.fromPrebuiltAdsAndTracking(fetch, {
-      path: path.join(userDataPath(), 'adblock-engine.bin'),
+    // The cache file keeps the last good lists, so a phone that is offline (or
+    // behind a captive portal) still blocks instead of losing its filters.
+    const cachePath = path.join(userDataPath(), 'adblock-engine.bin');
+    const cache = {
+      path: cachePath,
       read: fs.promises.readFile,
       write: fs.promises.writeFile
-    });
-    // Register the cosmetic-filter handler exactly once. Electron throws when
-    // the same handler is registered again, which used to leave blocking
-    // half-enabled after a restart from a warm profile.
-    for (const ses of [session.defaultSession, privateSession]) {
-      if (!ses) continue;
-      try {
-        blocker.enableBlockingInSession(ses);
-        adblockRegistered.add(ses);
-      } catch (err) {
-        if (!/already/i.test(err.message)) throw err;
-        adblockRegistered.add(ses);
-      }
+    };
+    try {
+      blocker = await ElectronBlocker.fromPrebuiltAdsAndTracking(fetch, cache);
+    } catch (err) {
+      if (!fs.existsSync(cachePath)) throw err;
+      console.warn('Adblock lists refresh failed, using the cache:', err.message);
+      blocker = await ElectronBlocker.fromLists(fetch, [], cache);
     }
+    enableBlocking(session.defaultSession);
     adblockStatus = 'ready';
     applyAdblock();
   } catch (err) {
@@ -527,22 +601,15 @@ async function initAdblock() {
 
 function applyAdblock() {
   if (!blocker) return;
-  const enabled = !!settings.get('adblock');
-  for (const ses of [session.defaultSession, privateSession]) {
-    if (!ses) continue;
-    try {
-      if (enabled) {
-        if (!adblockRegistered.has(ses)) {
-          blocker.enableBlockingInSession(ses);
-          adblockRegistered.add(ses);
-        }
-      } else if (blocker.isBlockingEnabled(ses)) {
-        blocker.disableBlockingInSession(ses);
-        adblockRegistered.delete(ses);
-      }
-    } catch (err) {
-      console.warn('Adblock toggle failed:', err.message);
+  const ses = session.defaultSession;
+  try {
+    if (settings.get('adblock')) enableBlocking(ses);
+    else if (blocker.isBlockingEnabled(ses)) {
+      blocker.disableBlockingInSession(ses);
+      adblockRegistered.delete(ses);
     }
+  } catch (err) {
+    console.warn('Adblock toggle failed:', err.message);
   }
 }
 

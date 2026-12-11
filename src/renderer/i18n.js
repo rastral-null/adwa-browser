@@ -98,6 +98,7 @@
       'settings.engineHint': 'Used for queries from the address bar',
       'settings.privacy': 'Privacy',
       'settings.adblock': 'Block ads and trackers',
+      'settings.adblockHint': 'Ghostery filter lists, updated in the background',
       'settings.adblockLoading': 'Loading filter lists…',
       'settings.adblockError': 'Couldn’t load filter lists',
       'settings.suggestions': 'Search suggestions',
@@ -244,6 +245,7 @@
       'settings.engineHint': 'Используется для запросов из адресной строки',
       'settings.privacy': 'Приватность',
       'settings.adblock': 'Блокировать рекламу и трекеры',
+      'settings.adblockHint': 'Списки фильтров Ghostery, обновляются сами',
       'settings.adblockLoading': 'Загружаем списки фильтров…',
       'settings.adblockError': 'Не удалось загрузить фильтры',
       'settings.suggestions': 'Подсказки поиска',
@@ -345,7 +347,16 @@
 
   function t(key, params = {}) {
     const table = MESSAGES[locale] || MESSAGES.en;
-    let text = table[key] ?? MESSAGES.en[key] ?? key;
+    // `{count}`-style keys are pluralised: t('tabs.count', { count: 3 }) picks
+    // `tabs.count.one` / `.few` / `.many` / `.other` for the current locale.
+    // Plural keys live under their own names, so ask the plural helper first
+    // and only fall back to the plain key when no plural form exists.
+    let text;
+    if (typeof params.count === 'number' && plural(table, params.count, key) !== key) {
+      text = plural(table, params.count, key);
+    } else {
+      text = table[key] ?? MESSAGES.en[key] ?? key;
+    }
     for (const [name, value] of Object.entries(params)) {
       text = text.replaceAll(`{${name}}`, String(value));
     }
@@ -354,7 +365,7 @@
 
   // Picks the plural form for `n` and looks up `<key>.<form>`, falling back to
   // `<key>.other` so English tables only need `one` and `other`.
-  function plural(n, key) {
+  function plural(table, n, key) {
     const forms = PLURALS[locale] || PLURALS.en;
     const value = Math.abs(n) % 100;
     const last = value % 10;
@@ -362,8 +373,13 @@
     if (value > 10 && value < 20) form = 'many';
     else if (last > 1 && last < 5) form = 'few';
     else if (last === 1) form = 'one';
-    const table = MESSAGES[locale] || MESSAGES.en;
-    return table[`${key}.${forms[form]}`] ?? table[`${key}.other`] ?? MESSAGES.en[`${key}.other`] ?? key;
+    return (
+      table[`${key}.${forms[form]}`] ??
+      table[`${key}.other`] ??
+      MESSAGES.en[`${key}.${forms[form]}`] ??
+      MESSAGES.en[`${key}.other`] ??
+      key
+    );
   }
 
   function formatTime(timestamp) {
@@ -387,9 +403,16 @@
 
   // Marks elements using data-i18n / data-i18n-placeholder / data-i18n-aria.
   function apply(root = document) {
-    document.documentElement.lang = locale;
+    const html = document.documentElement;
+    html.lang = locale;
+    // Pages can pass values for placeholders in their markup, e.g.
+    // data-engine="DuckDuckGo" feeds `{engine}` in the start-page hint.
+    const params = {};
+    for (const name of ['engine']) {
+      if (html.dataset[name]) params[name] = html.dataset[name];
+    }
     for (const node of root.querySelectorAll('[data-i18n]')) {
-      node.innerHTML = t(node.dataset.i18n);
+      node.innerHTML = t(node.dataset.i18n, params);
     }
     for (const node of root.querySelectorAll('[data-i18n-placeholder]')) {
       node.placeholder = t(node.dataset.i18nPlaceholder);
@@ -405,7 +428,6 @@
   window.AdwaI18n = {
     locale,
     t,
-    plural,
     formatTime,
     formatBytes,
     apply,

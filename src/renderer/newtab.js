@@ -161,13 +161,17 @@ async function load() {
   } catch {
     data = null;
   }
+  // Translate the static markup even when the page data failed to load,
+  // otherwise the start page keeps its English defaults. The engine name is
+  // part of the hint template, so it has to be filled in first: apply() would
+  // otherwise write the raw `{engine}` placeholder into the page.
+  if (data && data.searchEngine) {
+    document.documentElement.dataset.engine = data.searchEngine;
+  }
+  i18n.apply();
   if (!data) return;
 
   if (data.greeting) els.greeting.textContent = data.greeting;
-  // The engine name goes through the hint template, which carries the markup.
-  i18n.apply();
-  const engineNode = document.getElementById('engine');
-  if (engineNode && data.searchEngine) engineNode.textContent = data.searchEngine;
   els.engineFoot.textContent = 'Chromium';
 
   const topSites = (data.topSites || []).slice();

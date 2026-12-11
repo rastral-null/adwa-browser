@@ -539,11 +539,19 @@ class TabManager {
         require.resolve('@mozilla/readability/Readability.js'),
         'utf8'
       );
+      // Readability ships as a CommonJS bundle that only assigns to
+      // `module.exports`, so give it one and read the class back afterwards.
+      // It has to run as its own script: inside the extractor's function body
+      // its top-level `return` would be a syntax error.
+      // The statement value (the class) cannot cross the bridge, so end the
+      // script with `void` to hand back nothing.
+      await tab.wc.executeJavaScript(
+        `${source}\n;window.__adwaReadability = Readability; void 0;`
+      );
       const result = await tab.wc.executeJavaScript(
         `(function () {
           try {
-            ${source}
-            const R = window.Readability;
+            const R = window.__adwaReadability;
             if (!R) return { error: 'no-readability' };
             const article = new R(document.cloneNode(true)).parse();
             if (!article) return null;

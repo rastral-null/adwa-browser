@@ -479,6 +479,7 @@ body.immersive .bottombar {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
+  align-items: stretch;
   background: var(--scrim);
   animation: scrim-in 0.26s var(--ease-out);
 }
@@ -603,8 +604,9 @@ body.immersive .bottombar {
   top: 0;
   left: 0;
   right: 0;
-  height: 78%;
-  max-height: none;
+  /* As tall as its suggestions need, never more: a fixed 78% left a big empty
+     white block under a short history, which looked like a broken page. */
+  max-height: 78%;
   border-radius: 0 0 var(--radius-l) var(--radius-l);
   animation: omni-in 0.32s var(--ease-out);
   padding-top: 6px;
@@ -709,7 +711,8 @@ body.immersive .bottombar {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   padding: 0 8px 14px;
-  flex: 1;
+  flex: 0 1 auto;
+  min-height: 0;
 }
 
 .suggestion {
@@ -932,6 +935,9 @@ body.immersive .bottombar {
 .tab-top > .tab-check,
 .tab-top > .tab-close {
   flex: none;
+  /* A card without a check badge has one child, and space-between would pin
+     it to the left; the close button always belongs in the top-right. */
+  margin-left: auto;
   pointer-events: auto;
   display: grid;
   width: 26px;
