@@ -40,6 +40,15 @@ body {
   color: var(--text);
   font-family: system-ui, "Cantarell", "Noto Sans", "Inter", "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+  display: none;
 }
 
 body {
