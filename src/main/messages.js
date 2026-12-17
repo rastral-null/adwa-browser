@@ -42,7 +42,9 @@ const MESSAGES = {
     'unit.kb': 'KB',
     'unit.mb': 'MB',
     'unit.gb': 'GB',
-    'bytes.zero': '0 B'
+    'bytes.zero': '0 B',
+    'files.tooLarge': 'File is too large to attach',
+    'files.unreadable': 'Couldn’t read the file'
   },
   ru: {
     'download.done': 'Скачано: {name}',
@@ -81,7 +83,9 @@ const MESSAGES = {
     'unit.kb': 'КБ',
     'unit.mb': 'МБ',
     'unit.gb': 'ГБ',
-    'bytes.zero': '0 Б'
+    'bytes.zero': '0 Б',
+    'files.tooLarge': 'Файл слишком большой для вложения',
+    'files.unreadable': 'Не удалось прочитать файл'
   }
 };
 

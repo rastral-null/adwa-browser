@@ -34,6 +34,9 @@ away — see [Languages](#languages).
 - **Start page** — clock, search, frequently visited sites, recent history.
 - **Gestures** — swipe from the left edge to go back, from the right to go
   forward, pull down to reload.
+- **File uploads** — a built-in touch file picker for `<input type="file">`
+  (photos, downloads, folders) that works on Phosh without the crashing GTK
+  dialog.
 - **Find in page**, history, bookmarks, downloads, session restore.
 - **Own error pages** — explained in your language, with a clear next step.
 

@@ -136,6 +136,23 @@
           </div>
           <div id="settingsContent" class="settings-content"></div>
         </section>
+
+        <section id="filesSheet" class="sheet list-sheet files-sheet" hidden>
+          <div class="sheet-grip"></div>
+          <div class="list-head files-head">
+            <button id="filesBack" class="icon-btn" type="button" aria-label="Up one folder"></button>
+            <div class="files-head-text">
+              <h2 id="filesTitle" class="sheet-title" data-i18n="files.title">Choose file</h2>
+              <div id="filesPath" class="files-path"></div>
+            </div>
+            <button id="filesCancel" class="text-btn" type="button" data-i18n="files.cancel">Cancel</button>
+          </div>
+          <div id="filesPlaces" class="files-places"></div>
+          <div id="filesContent" class="list-content files-content"></div>
+          <div id="filesFooter" class="files-footer" hidden>
+            <button id="filesPick" class="wide-btn primary" type="button" data-i18n="files.open" disabled>Open</button>
+          </div>
+        </section>
       </div>
 
       <div id="toast" class="toast" hidden></div>

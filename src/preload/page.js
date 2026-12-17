@@ -55,6 +55,105 @@ if (kind) {
   }
 }
 
+// File inputs: Electron's native GTK dialog crashes under Phosh/Wayland, so
+// route every <input type=file> through Adwa's own picker in the chrome
+// sheet. The page receives real File objects and a normal input/change pair.
+function installFilePicker() {
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+
+  const isFileInput = (node) =>
+    !!node && node.nodeType === 1 && node.tagName === 'INPUT' && String(node.type).toLowerCase() === 'file';
+
+  const findInput = (event) => {
+    const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+    for (const node of path) {
+      if (isFileInput(node)) return node;
+    }
+    return isFileInput(event.target) ? event.target : null;
+  };
+
+  const dispatch = (input, name) => {
+    try {
+      input.dispatchEvent(new Event(name, { bubbles: name !== 'cancel', composed: true }));
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const openPicker = (input) => {
+    if (input.disabled || input.dataset.adwaFilePicker === 'busy') return;
+    input.dataset.adwaFilePicker = 'busy';
+    const done = () => {
+      try {
+        delete input.dataset.adwaFilePicker;
+      } catch {
+        /* ignore */
+      }
+    };
+    const directory = !!input.webkitdirectory || input.hasAttribute('webkitdirectory');
+    ipcRenderer
+      .invoke('page:pick-files', {
+        multiple: !!input.multiple,
+        directory,
+        accept: input.accept || ''
+      })
+      .then((result) => {
+        if (!result || !Array.isArray(result.files) || !result.files.length) {
+          done();
+          dispatch(input, 'cancel');
+          return;
+        }
+        const transfer = new DataTransfer();
+        for (const entry of result.files) {
+          const bytes = entry.data instanceof Uint8Array ? entry.data : new Uint8Array(entry.data || []);
+          const file = new File([bytes], entry.name, {
+            type: entry.mime || '',
+            lastModified: entry.lastModified || Date.now()
+          });
+          if (entry.relativePath) {
+            try {
+              Object.defineProperty(file, 'webkitRelativePath', {
+                value: String(entry.relativePath).replace(/\\/g, '/')
+              });
+            } catch {
+              /* ignore */
+            }
+          }
+          transfer.items.add(file);
+        }
+        try {
+          input.files = transfer.files;
+        } catch {
+          done();
+          dispatch(input, 'cancel');
+          return;
+        }
+        done();
+        dispatch(input, 'input');
+        dispatch(input, 'change');
+      })
+      .catch(() => {
+        done();
+        dispatch(input, 'cancel');
+      });
+  };
+
+  window.addEventListener(
+    'click',
+    (event) => {
+      const input = findInput(event);
+      if (!input) return;
+      // Stop the default action so Chromium never opens the native dialog.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      openPicker(input);
+    },
+    true
+  );
+}
+
+installFilePicker();
+
 /**
  * Touch gestures:
  *  - swipe right from the left edge  -> back

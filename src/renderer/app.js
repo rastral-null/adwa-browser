@@ -24,6 +24,7 @@ const state = {
   info: null,
   overlay: null,
   listKind: null,
+  filePicker: null,
   findOpen: false,
   pageBox: { top: 0, bottom: 0 },
   thumbs: {},
@@ -161,6 +162,15 @@ function cacheEls() {
   els.settingsSheet = $('#settingsSheet');
   els.settingsBack = $('#settingsBack');
   els.settingsContent = $('#settingsContent');
+  els.filesSheet = $('#filesSheet');
+  els.filesBack = $('#filesBack');
+  els.filesTitle = $('#filesTitle');
+  els.filesPath = $('#filesPath');
+  els.filesCancel = $('#filesCancel');
+  els.filesPlaces = $('#filesPlaces');
+  els.filesContent = $('#filesContent');
+  els.filesFooter = $('#filesFooter');
+  els.filesPick = $('#filesPick');
   els.toast = $('#toast');
 }
 
@@ -184,6 +194,7 @@ function bindStatic() {
   els.settingsBack.innerHTML = icon('back');
   els.menuClose.innerHTML = icon('close');
   els.listSearchWrap.querySelector('.list-search-icon').innerHTML = icon('search');
+  els.filesBack.innerHTML = icon('back');
 
   els.omnibox.addEventListener('click', () => openOmni());
   els.omnibox.addEventListener('keydown', (event) => {
@@ -280,6 +291,18 @@ function bindStatic() {
   els.listAction.addEventListener('click', () => handleListAction());
   els.listSearch.addEventListener('input', () => renderList());
   els.listContent.addEventListener('click', (event) => handleListClick(event));
+
+  els.filesBack.addEventListener('click', () => {
+    if (state.filePicker && state.filePicker.parent) loadFilesDir(state.filePicker.parent);
+    else closeOverlay();
+  });
+  els.filesCancel.addEventListener('click', () => closeOverlay());
+  els.filesPlaces.addEventListener('click', (event) => {
+    const chip = event.target.closest('[data-path]');
+    if (chip) loadFilesDir(chip.dataset.path);
+  });
+  els.filesContent.addEventListener('click', (event) => handleFilesClick(event));
+  els.filesPick.addEventListener('click', () => pickFilesFromSheet());
 
   els.settingsBack.addEventListener('click', () => openMenu());
   els.settingsContent.addEventListener('click', (event) => {
@@ -414,6 +437,13 @@ function subscribe() {
   });
   api.on('history-changed', () => {
     if (state.overlay === 'list' && state.listKind === 'history') renderList();
+  });
+  api.on('file-picker:open', (payload) => openFilePicker(payload));
+  api.on('file-picker:close', (payload = {}) => {
+    if (state.filePicker && state.filePicker.id === payload.id) {
+      state.filePicker = null;
+      closeOverlay();
+    }
   });
   api.on('theme-changed', setMetaTheme);
 }
@@ -566,7 +596,8 @@ async function openOverlay(kind, render) {
     tabs: els.tabsSheet,
     menu: els.menuSheet,
     list: els.listSheet,
-    settings: els.settingsSheet
+    settings: els.settingsSheet,
+    files: els.filesSheet
   }[kind];
   if (sheet) {
     sheet.hidden = false;
@@ -588,10 +619,12 @@ function hideSheets() {
   els.menuSheet.hidden = true;
   els.listSheet.hidden = true;
   els.settingsSheet.hidden = true;
+  els.filesSheet.hidden = true;
 }
 
 function hideOverlayUi() {
   state.overlay = null;
+  state.filePicker = null;
   hideSheets();
   els.sheetLayer.hidden = true;
   els.backdrop.hidden = true;
@@ -608,6 +641,11 @@ async function closeOverlay() {
   const kind = state.overlay;
   // Freeze input immediately, then let the sheet slide out over the page
   // before the views are un-hidden.
+  const activePicker = state.filePicker;
+  state.filePicker = null;
+  if (kind === 'files' && activePicker) {
+    api.invoke('files:cancel', { id: activePicker.id }).catch(() => {});
+  }
   state.overlay = null;
   els.sheetLayer.classList.add('closing');
   els.backdrop.classList.add('closing');
@@ -1252,6 +1290,234 @@ function renderSettings() {
     </div>
     <div class="about-note">${esc(t('settings.aboutNote'))}</div>
   `;
+}
+
+/* ------------------------------------------------------------------ files */
+
+function prettyPath(path, places = []) {
+  if (!path) return '';
+  const home = places.find((p) => p.id === 'home');
+  if (home && home.path && (path === home.path || path.startsWith(`${home.path}/`))) {
+    return `~${path.slice(home.path.length) || '/'}`;
+  }
+  return path;
+}
+
+function fileIconName(entry) {
+  if (entry.dir) return 'folder';
+  return (
+    {
+      image: 'image',
+      video: 'video',
+      audio: 'audio',
+      archive: 'archive',
+      doc: 'file',
+      text: 'file'
+    }[entry.kind] || 'file'
+  );
+}
+
+async function openFilePicker(payload = {}) {
+  if (!payload.id) return;
+  const picker = {
+    id: payload.id,
+    multiple: !!payload.multiple,
+    directory: !!payload.directory,
+    accept: payload.accept || '',
+    path: '',
+    parent: '',
+    places: [],
+    entries: [],
+    selected: new Set(),
+    truncated: false
+  };
+  state.filePicker = picker;
+  const title = picker.directory
+    ? t('files.titleFolder')
+    : picker.multiple
+      ? t('files.titleMultiple')
+      : t('files.title');
+  await openOverlay('files', async () => {
+    if (state.filePicker !== picker) return;
+    els.filesTitle.textContent = title;
+    els.filesPath.textContent = '';
+    els.filesPlaces.hidden = true;
+    els.filesPlaces.innerHTML = '';
+    els.filesFooter.hidden = true;
+    els.filesContent.scrollTop = 0;
+    els.filesContent.innerHTML = `<div class="empty-state"><div class="empty-title">${esc(t('files.loading'))}</div></div>`;
+    await loadFilesDir('');
+  });
+}
+
+async function loadFilesDir(target) {
+  const picker = state.filePicker;
+  if (!picker) return;
+  let data = null;
+  try {
+    data = await api.invoke('files:list', { id: picker.id, path: target || '' });
+  } catch {
+    data = null;
+  }
+  if (state.filePicker !== picker) return;
+  if (!data) {
+    state.filePicker = null;
+    closeOverlay();
+    return;
+  }
+  picker.path = data.path;
+  picker.parent = data.parent;
+  picker.places = data.places || [];
+  picker.entries = data.entries || [];
+  picker.truncated = !!data.truncated;
+  picker.selected = new Set();
+  renderFilesSheet();
+}
+
+function renderFilesSheet() {
+  const picker = state.filePicker;
+  if (!picker) return;
+  els.filesTitle.textContent = picker.directory
+    ? t('files.titleFolder')
+    : picker.multiple
+      ? t('files.titleMultiple')
+      : t('files.title');
+  els.filesPath.textContent = prettyPath(picker.path, picker.places);
+
+  let activePlace = null;
+  for (const place of picker.places) {
+    if (picker.path === place.path || picker.path.startsWith(`${place.path}/`)) {
+      if (!activePlace || place.path.length > activePlace.path.length) activePlace = place;
+    }
+  }
+  els.filesPlaces.hidden = !picker.places.length;
+  els.filesPlaces.innerHTML = picker.places
+    .map(
+      (place) => `
+      <button class="files-place ${activePlace && activePlace.id === place.id ? 'active' : ''}" type="button" data-path="${esc(place.path)}">
+        ${esc(t(`files.place.${place.id}`))}
+      </button>`
+    )
+    .join('');
+
+  if (!picker.entries.length) {
+    const top = els.filesContent.scrollTop;
+    els.filesContent.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">${icon('folder')}</div>
+        <div class="empty-title">${esc(t('files.empty'))}</div>
+        <div class="empty-text">${esc(t('files.emptyHint'))}</div>
+      </div>`;
+    els.filesContent.scrollTop = top;
+  } else {
+    els.filesContent.innerHTML =
+      picker.entries
+        .map((entry, index) => {
+          const selected = !entry.dir && picker.selected.has(entry.path);
+          const trail = entry.dir
+            ? `<span class="file-trail">${icon('chevronRight')}</span>`
+            : picker.multiple
+              ? `<span class="file-check ${selected ? 'on' : ''}">${selected ? icon('check') : ''}</span>`
+              : '';
+          return `
+        <button class="list-row file-row ${entry.dir ? 'is-dir' : ''} ${!entry.dir && !entry.ok ? 'not-accepted' : ''} ${selected ? 'selected' : ''}" type="button" data-index="${index}">
+          <span class="file-icon file-icon-${esc(entry.kind)}">${icon(fileIconName(entry))}</span>
+          <span class="list-text">
+            <span class="list-title">${esc(entry.name)}</span>
+            <span class="list-sub">${entry.dir ? esc(t('files.folder')) : esc(formatBytes(entry.size))}</span>
+          </span>
+          ${trail}
+        </button>`;
+        })
+        .join('') +
+      (picker.truncated
+        ? `<div class="files-note">${esc(t('files.truncated'))}</div>`
+        : '');
+  }
+  els.filesContent.scrollTop = 0;
+  updateFilesFooter();
+}
+
+function updateFilesFooter() {
+  const picker = state.filePicker;
+  if (!picker) return;
+  if (picker.directory) {
+    els.filesFooter.hidden = false;
+    els.filesPick.disabled = false;
+    els.filesPick.textContent = t('files.selectFolder');
+    return;
+  }
+  if (picker.multiple) {
+    const count = picker.selected.size;
+    els.filesFooter.hidden = false;
+    els.filesPick.disabled = !count;
+    els.filesPick.textContent = count ? t('files.openCount', { count }) : t('files.open');
+    return;
+  }
+  els.filesFooter.hidden = true;
+}
+
+function handleFilesClick(event) {
+  const row = event.target.closest('.file-row');
+  const picker = state.filePicker;
+  if (!row || !picker) return;
+  const entry = picker.entries[Number(row.dataset.index)];
+  if (!entry) return;
+  if (entry.dir) {
+    loadFilesDir(entry.path);
+    return;
+  }
+  if (picker.directory) return;
+  if (!picker.multiple) {
+    pickFilesFromSheet([entry.path]);
+    return;
+  }
+  const nowSelected = !picker.selected.has(entry.path);
+  if (nowSelected) picker.selected.add(entry.path);
+  else picker.selected.delete(entry.path);
+  row.classList.toggle('selected', nowSelected);
+  const check = row.querySelector('.file-check');
+  if (check) {
+    check.classList.toggle('on', nowSelected);
+    check.innerHTML = nowSelected ? icon('check') : '';
+  }
+  updateFilesFooter();
+}
+
+async function pickFilesFromSheet(explicitPaths) {
+  const picker = state.filePicker;
+  if (!picker) return;
+  let paths = explicitPaths;
+  if (!paths) {
+    if (picker.directory) paths = [picker.path];
+    else if (picker.multiple) {
+      paths = picker.entries
+        .filter((entry) => !entry.dir && picker.selected.has(entry.path))
+        .map((entry) => entry.path);
+    } else return;
+  }
+  if (!paths.length) return;
+  els.filesPick.disabled = true;
+  let result = null;
+  try {
+    result = await api.invoke('files:pick', { id: picker.id, paths });
+  } catch {
+    result = null;
+  }
+  if (state.filePicker !== picker) return;
+  if (result && result.ok) {
+    state.filePicker = null;
+    await closeOverlay();
+    return;
+  }
+  if (result && (result.error === 'gone' || result.error === 'denied' || result.error === 'empty')) {
+    state.filePicker = null;
+    closeOverlay();
+    return;
+  }
+  // "too large" / "unreadable": main already sent a toast, keep the sheet open.
+  els.filesPick.disabled = false;
+  updateFilesFooter();
 }
 
 /* ------------------------------------------------------------------ find */

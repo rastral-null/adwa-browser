@@ -38,6 +38,7 @@ const {
   throttle
 } = require('./util');
 const { JsonStore } = require('./store');
+const filePicker = require('./filepicker');
 
 const RENDERER_DIR = path.join(__dirname, '..', 'renderer');
 
@@ -91,6 +92,11 @@ let privateSession = null;
 const downloads = new Map();
 let downloadSeq = 1;
 let quitting = false;
+// File inputs are served by Adwa's own mobile picker instead of Electron's
+// native GTK dialog, which crashes under Phosh/Wayland. Each entry is one
+// page waiting for an answer from the chrome renderer.
+const pendingFilePicks = new Map();
+let filePickSeq = 1;
 
 const broadcast = (channel, payload) => {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -125,16 +131,20 @@ function languageOverride() {
 function createWindow() {
   const localeOverride = languageOverride();
   const primary = screen.getPrimaryDisplay();
-  const fullscreen = !process.env.ADWA_WINDOWED;
+  // Fill the work area rather than going fullscreen: Phosh keeps its own top
+  // panel on screen, and a fullscreen window is placed underneath it, which
+  // cut the address bar in half. ADWA_WINDOWED keeps a small desktop window
+  // for development.
+  const windowed = !!process.env.ADWA_WINDOWED;
+  const area = primary.workArea;
   const width = Math.min(primary.size.width, 560);
   const height = primary.size.height;
 
   mainWindow = new BrowserWindow({
-    width: fullscreen ? primary.size.width : Math.min(width, 460),
-    height: fullscreen ? primary.size.height : Math.min(height, 920),
-    x: fullscreen ? primary.bounds.x : undefined,
-    y: fullscreen ? primary.bounds.y : undefined,
-    fullscreen,
+    width: windowed ? Math.min(width, 460) : area.width,
+    height: windowed ? Math.min(height, 920) : area.height,
+    x: windowed ? undefined : area.x,
+    y: windowed ? undefined : area.y,
     frame: false,
     show: false,
     roundedCorners: false,
@@ -152,6 +162,9 @@ function createWindow() {
 
   mainWindow.setMenuBarVisibility(false);
   Menu.setApplicationMenu(null);
+  // Ask the compositor to maximise instead of covering the panel. The
+  // screenshot harness resizes the surface itself, so leave it alone there.
+  if (!windowed && !process.env.ADWA_SHOT) mainWindow.maximize();
   // A saved language override rides along in the URL so the first paint is
   // already translated. Keyboard focus lives in the page view, not the chrome,
   // so an in-place location.replace() would never run: the URL must be right
@@ -187,11 +200,10 @@ function createWindow() {
     mainWindow.show();
     {
       const splash = new BrowserWindow({
-        width: fullscreen ? primary.size.width : Math.min(width, 460),
-        height: fullscreen ? primary.size.height : Math.min(height, 920),
-        x: fullscreen ? primary.bounds.x : undefined,
-        y: fullscreen ? primary.bounds.y : undefined,
-        fullscreen,
+        width: windowed ? Math.min(width, 460) : area.width,
+        height: windowed ? Math.min(height, 920) : area.height,
+        x: windowed ? undefined : area.x,
+        y: windowed ? undefined : area.y,
         frame: false,
         show: true,
         roundedCorners: false,
@@ -403,6 +415,15 @@ async function runShot() {
     // The frame after a transform animation ends can still be composited with
     // the old layer offset; give the compositor one more second to settle.
     await sleep(1000);
+    if (process.env.ADWA_SHOT_JS_AFTER) {
+      try {
+        const result = await mainWindow.webContents.executeJavaScript(process.env.ADWA_SHOT_JS_AFTER);
+        if (result !== undefined) console.log('SHOTJS', result);
+      } catch (err) {
+        console.error('after shot script failed', err);
+      }
+      await sleep(900);
+    }
     const chrome = await captureWithRetry(mainWindow.webContents);
     if (!chrome) throw new Error('chrome capture failed');
     fs.writeFileSync(target, chrome.toPNG());
@@ -925,6 +946,102 @@ function registerIpc() {
 
   ipcMain.handle('app:quit', () => {
     app.quit();
+  });
+
+  // ---- file picker -------------------------------------------------------
+  const settleFilePick = (id, value) => {
+    const request = pendingFilePicks.get(id);
+    if (!request) return;
+    pendingFilePicks.delete(id);
+    try {
+      request.wc.removeListener('destroyed', request.onDestroyed);
+    } catch {
+      /* already gone */
+    }
+    request.resolve(value);
+  };
+
+  const pendingFor = (id) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return null;
+    const request = pendingFilePicks.get(Number(id));
+    if (!request) return null;
+    return request;
+  };
+
+  ipcMain.handle('page:pick-files', (event, payload = {}) => {
+    const tab = tabs.list().find((t) => t.wc === event.sender);
+    if (!tab) return null;
+    // A page can only have one open picker; clicking again replaces it.
+    for (const [id, request] of [...pendingFilePicks]) {
+      if (request.wc === event.sender) settleFilePick(id, null);
+    }
+    const id = filePickSeq++;
+    const request = {
+      id,
+      wc: event.sender,
+      tabId: tab.id,
+      multiple: !!payload.multiple,
+      directory: !!payload.directory,
+      accept: String(payload.accept || ''),
+      resolve: null,
+      onDestroyed: null
+    };
+    return new Promise((resolve) => {
+      request.resolve = resolve;
+      pendingFilePicks.set(id, request);
+      request.onDestroyed = () => {
+        if (!pendingFilePicks.has(id)) return;
+        pendingFilePicks.delete(id);
+        resolve(null);
+        broadcast('file-picker:close', { id });
+      };
+      if (event.sender.isDestroyed()) {
+        request.onDestroyed();
+        return;
+      }
+      event.sender.once('destroyed', request.onDestroyed);
+      broadcast('file-picker:open', {
+        id,
+        multiple: request.multiple,
+        directory: request.directory,
+        accept: request.accept
+      });
+    });
+  });
+
+  ipcMain.handle('files:list', (event, payload = {}) => {
+    if (!mainWindow || event.sender !== mainWindow.webContents) return null;
+    const request = pendingFor(payload.id);
+    if (!request) return null;
+    return filePicker.listDirectory(payload.path || '', request.accept, request.directory);
+  });
+
+  ipcMain.handle('files:pick', async (event, payload = {}) => {
+    if (!mainWindow || event.sender !== mainWindow.webContents) return { error: 'denied' };
+    const request = pendingFor(payload.id);
+    if (!request) return { error: 'gone' };
+    const paths = Array.isArray(payload.paths) ? payload.paths.filter((p) => typeof p === 'string') : [];
+    if (!paths.length) return { error: 'empty' };
+    if (!request.multiple && !request.directory && paths.length > 1) paths.length = 1;
+    let result;
+    try {
+      result = await filePicker.readFiles(paths, { directory: request.directory });
+    } catch {
+      result = { error: 'unreadable' };
+    }
+    if (!pendingFor(payload.id)) return { error: 'gone' };
+    if (result.error) {
+      broadcast('toast', { text: t(result.error === 'tooLarge' ? 'files.tooLarge' : 'files.unreadable') });
+      return { error: result.error };
+    }
+    settleFilePick(payload.id, { files: result.files });
+    return { ok: true, count: result.files.length };
+  });
+
+  ipcMain.handle('files:cancel', (event, payload = {}) => {
+    if (!mainWindow || event.sender !== mainWindow.webContents) return false;
+    if (pendingFor(payload.id)) settleFilePick(Number(payload.id), null);
+    return true;
   });
 
   // Gestures arrive from the page preload of whichever tab was swiped.
