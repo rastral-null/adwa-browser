@@ -44,7 +44,12 @@ const MESSAGES = {
     'unit.gb': 'GB',
     'bytes.zero': '0 B',
     'files.tooLarge': 'File is too large to attach',
-    'files.unreadable': 'Couldn’t read the file'
+    'files.unreadable': 'Couldn’t read the file',
+    'toast.linkCopied': 'Link copied',
+    'toast.imageCopied': 'Image copied',
+    'toast.textCopied': 'Copied',
+    'context.image': 'Image',
+    'context.media': 'Media'
   },
   ru: {
     'download.done': 'Скачано: {name}',
@@ -85,7 +90,12 @@ const MESSAGES = {
     'unit.gb': 'ГБ',
     'bytes.zero': '0 Б',
     'files.tooLarge': 'Файл слишком большой для вложения',
-    'files.unreadable': 'Не удалось прочитать файл'
+    'files.unreadable': 'Не удалось прочитать файл',
+    'toast.linkCopied': 'Ссылка скопирована',
+    'toast.imageCopied': 'Изображение скопировано',
+    'toast.textCopied': 'Скопировано',
+    'context.image': 'Изображение',
+    'context.media': 'Медиафайл'
   }
 };
 

@@ -3,7 +3,7 @@
 const path = require('path');
 const { randomUUID } = require('crypto');
 const { pathToFileURL } = require('url');
-const { WebContentsView, Menu, shell, clipboard } = require('electron');
+const { WebContentsView, shell } = require('electron');
 const {
   MOBILE_UA,
   DESKTOP_UA,
@@ -644,54 +644,22 @@ class TabManager {
     return result;
   }
 
+  // Hand context actions to the shell: a native Menu.popup is not usable on a
+  // touchscreen (and can fail to appear under Phosh/Wayland).
   showContextMenu(tab, params) {
-    const items = [];
-    const add = (item) => items.push(item);
-    const sep = () => items.push({ type: 'separator' });
-
-    if (params.linkURL) {
-      add({
-        label: t('menu.openNewTab'),
-        click: () => this.create({ url: params.linkURL, activate: true })
-      });
-      add({
-        label: t('menu.copyLink'),
-        click: () => clipboard.writeText(params.linkURL)
-      });
-      sep();
-    }
-    if (params.mediaType === 'image' && params.srcURL) {
-      add({ label: t('menu.openImage'), click: () => this.create({ url: params.srcURL }) });
-      add({ label: t('menu.copyImage'), click: () => tab.wc.copyImageAt(params.x, params.y) });
-      add({
-        label: t('menu.saveImage'),
-        click: () => tab.wc.downloadURL(params.srcURL)
-      });
-      sep();
-    }
-    if (params.selectionText) {
-      add({ label: t('menu.copy'), role: 'copy' });
-      add({
-        label: t('menu.searchWeb'),
-        click: () => {
-          const { searchUrl } = require('./util');
-          this.create({ url: searchUrl(params.selectionText, this.settings.get('searchEngine')) });
-        }
-      });
-      sep();
-    }
-    if (params.isEditable) {
-      add({ label: t('menu.paste'), role: 'paste' });
-      add({ label: t('menu.selectAll'), role: 'selectAll' });
-      sep();
-    }
-    add({ label: t('menu.back'), enabled: tab.canGoBack, click: () => this.goBack() });
-    add({ label: t('menu.forward'), enabled: tab.canGoForward, click: () => this.goForward() });
-    add({ label: t('menu.reload'), click: () => tab.wc.reload() });
-    sep();
-    add({ label: t('menu.find'), click: () => this.onEvent('open-find') });
-
-    Menu.buildFromTemplate(items).popup({ window: this.win });
+    this.onEvent('context-menu', {
+      tabId: tab.id,
+      params: {
+        x: Number(params.x) || 0,
+        y: Number(params.y) || 0,
+        linkURL: params.linkURL || '',
+        srcURL: params.srcURL || '',
+        mediaType: params.mediaType || '',
+        selectionText: params.selectionText || '',
+        isEditable: !!params.isEditable,
+        pageURL: params.pageURL || ''
+      }
+    });
   }
 
   serializeSession() {

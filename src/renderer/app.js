@@ -25,6 +25,7 @@ const state = {
   overlay: null,
   listKind: null,
   filePicker: null,
+  context: null,
   findOpen: false,
   pageBox: { top: 0, bottom: 0 },
   thumbs: {},
@@ -162,6 +163,11 @@ function cacheEls() {
   els.settingsSheet = $('#settingsSheet');
   els.settingsBack = $('#settingsBack');
   els.settingsContent = $('#settingsContent');
+  els.ctxIcon = $('#ctxIcon');
+  els.ctxTitle = $('#ctxTitle');
+  els.ctxSub = $('#ctxSub');
+  els.ctxList = $('#ctxList');
+  els.contextSheet = $('#contextSheet');
   els.filesSheet = $('#filesSheet');
   els.filesBack = $('#filesBack');
   els.filesTitle = $('#filesTitle');
@@ -291,6 +297,12 @@ function bindStatic() {
   els.listAction.addEventListener('click', () => handleListAction());
   els.listSearch.addEventListener('input', () => renderList());
   els.listContent.addEventListener('click', (event) => handleListClick(event));
+
+  els.ctxList.addEventListener('click', (event) => {
+    const item = event.target.closest('[data-action]');
+    if (!item) return;
+    handleContextAction(item.dataset.action);
+  });
 
   els.filesBack.addEventListener('click', () => {
     if (state.filePicker && state.filePicker.parent) loadFilesDir(state.filePicker.parent);
@@ -439,6 +451,7 @@ function subscribe() {
     if (state.overlay === 'list' && state.listKind === 'history') renderList();
   });
   api.on('file-picker:open', (payload) => openFilePicker(payload));
+  api.on('context:open', (payload) => openContextSheet(payload));
   api.on('file-picker:close', (payload = {}) => {
     if (state.filePicker && state.filePicker.id === payload.id) {
       state.filePicker = null;
@@ -597,7 +610,8 @@ async function openOverlay(kind, render) {
     menu: els.menuSheet,
     list: els.listSheet,
     settings: els.settingsSheet,
-    files: els.filesSheet
+    files: els.filesSheet,
+    context: els.contextSheet
   }[kind];
   if (sheet) {
     sheet.hidden = false;
@@ -620,11 +634,13 @@ function hideSheets() {
   els.listSheet.hidden = true;
   els.settingsSheet.hidden = true;
   els.filesSheet.hidden = true;
+  els.contextSheet.hidden = true;
 }
 
 function hideOverlayUi() {
   state.overlay = null;
   state.filePicker = null;
+  state.context = null;
   hideSheets();
   els.sheetLayer.hidden = true;
   els.backdrop.hidden = true;
@@ -1316,6 +1332,97 @@ function fileIconName(entry) {
     }[entry.kind] || 'file'
   );
 }
+
+/* ------------------------------------------------------- context actions */
+
+function contextRow(action, iconName, label, options = {}) {
+  const extra = options.image ? `<img src="${esc(options.image)}" alt="" />` : icon(iconName);
+  return `<button class="menu-item ${options.destructive ? 'destructive' : ''}" type="button" data-action="${action}">
+    <span class="mi-icon">${extra}</span>
+    <span class="mi-label">${esc(label)}</span>
+  </button>`;
+}
+
+function truncate(text, max) {
+  const value = String(text || '').replace(/\s+/g, ' ').trim();
+  return value.length > max ? `${value.slice(0, max - 1)}…` : value;
+}
+
+async function openContextSheet(params = {}) {
+  if (!params) return;
+  state.context = params;
+  await openOverlay('context', () => renderContextSheet(params));
+}
+
+function renderContextSheet(p) {
+  const tab = activeTab();
+  const host = p.pageURL ? hostOf(p.pageURL) : tab?.host || '';
+  const isMedia = p.mediaType === 'video' || p.mediaType === 'audio';
+  const isImage = p.mediaType === 'image';
+  const rows = [];
+
+  if (isImage && p.srcURL) {
+    els.ctxIcon.innerHTML = `<img src="${esc(p.srcURL)}" alt="" />`;
+    els.ctxIcon.classList.add('has-img', 'thumb');
+    els.ctxTitle.textContent = t('context.image');
+    els.ctxSub.textContent = host;
+    rows.push(contextRow('open-image', 'external', t('context.openImage')));
+    rows.push(contextRow('save-image', 'save', t('context.saveImage')));
+    rows.push(contextRow('copy-image', 'copy', t('context.copyImage')));
+  } else if (isMedia && p.srcURL) {
+    els.ctxIcon.classList.remove('has-img', 'thumb');
+    els.ctxIcon.innerHTML = icon(isMedia && p.mediaType === 'video' ? 'video' : 'audio');
+    els.ctxTitle.textContent = p.mediaType === 'video' ? t('context.video') : t('context.audio');
+    els.ctxSub.textContent = host;
+    rows.push(contextRow('open-media', 'external', t('context.openLink')));
+    rows.push(contextRow('save-media', 'save', t('context.saveMedia')));
+  } else if (p.linkURL) {
+    els.ctxIcon.classList.remove('has-img', 'thumb');
+    els.ctxIcon.innerHTML = icon('external');
+    els.ctxTitle.textContent = hostOf(p.linkURL) || truncate(p.linkURL, 40);
+    els.ctxSub.textContent = truncate(p.linkURL, 64);
+    rows.push(contextRow('open-link', 'external', t('context.openLink')));
+    rows.push(contextRow('copy-link', 'copy', t('context.copyLink')));
+  } else if (p.selectionText) {
+    els.ctxIcon.classList.remove('has-img', 'thumb');
+    els.ctxIcon.innerHTML = icon('copy');
+    els.ctxTitle.textContent = truncate(p.selectionText, 44);
+    els.ctxSub.textContent = host;
+    rows.push(contextRow('copy-text', 'copy', t('context.copy')));
+    rows.push(contextRow('search-text', 'search', t('context.searchWeb')));
+  } else {
+    els.ctxIcon.classList.remove('has-img', 'thumb');
+    els.ctxIcon.innerHTML = icon('file');
+    els.ctxTitle.textContent = t('context.editable');
+    els.ctxSub.textContent = host;
+    rows.push(contextRow('paste', 'paste', t('context.paste')));
+    rows.push(contextRow('select-all', 'selectAll', t('context.selectAll')));
+  }
+
+  if (isImage && p.linkURL) {
+    rows.push('<div class="menu-sep"></div>');
+    rows.push(contextRow('open-link', 'external', t('context.openLink')));
+    rows.push(contextRow('copy-link', 'copy', t('context.copyLink')));
+  }
+
+  if (p.mouse && !p.linkURL && !p.srcURL && !p.selectionText && !p.isEditable) {
+    rows.push(contextRow('back', 'back', t('nav.back')));
+    rows.push(contextRow('forward', 'forward', t('nav.forward')));
+    rows.push(contextRow('reload', 'refresh', t('menu.reload')));
+    rows.push('<div class="menu-sep"></div>');
+    rows.push(contextRow('find', 'find', t('menu.find')));
+  }
+
+  els.ctxList.innerHTML = rows.join('');
+}
+
+async function handleContextAction(action) {
+  const request = api.invoke('context:action', { action }).catch(() => {});
+  await closeOverlay();
+  await request;
+}
+
+/* ----------------------------------------------------------- file picker */
 
 async function openFilePicker(payload = {}) {
   if (!payload.id) return;

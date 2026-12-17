@@ -28,6 +28,7 @@ const INVOKE_CHANNELS = new Set([
   'files:list',
   'files:pick',
   'files:cancel',
+  'context:action',
   'app:open-external',
   'app:quit'
 ]);
@@ -49,7 +50,8 @@ const EVENT_CHANNELS = new Set([
   'tab-activated',
   'history-changed',
   'file-picker:open',
-  'file-picker:close'
+  'file-picker:close',
+  'context:open'
 ]);
 
 contextBridge.exposeInMainWorld('adwa', {

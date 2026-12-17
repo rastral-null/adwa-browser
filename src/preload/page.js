@@ -154,6 +154,114 @@ function installFilePicker() {
 
 installFilePicker();
 
+// Touch long-press never opens Chromium's native context menu on Linux, and
+// the native Electron menu is unreliable under Phosh, so gather what was
+// pressed here and let the shell show its own Adwaita action sheet.
+function installLongPressMenu() {
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+  const DELAY = 460;
+  const MOVE = 12;
+  let press = null;
+
+  const cancel = () => {
+    if (!press) return;
+    clearTimeout(press.timer);
+    press = null;
+  };
+
+  const elementOf = (target) => {
+    if (!target) return null;
+    if (target.nodeType === 1) return target;
+    return target.parentElement || null;
+  };
+
+  const describe = (target, clientX, clientY) => {
+    const origin = elementOf(target);
+    if (!origin) return null;
+    const anchor = origin.closest ? origin.closest('a[href]') : null;
+    const img = origin.tagName === 'IMG' ? origin : origin.closest ? origin.closest('img') : null;
+    const media = origin.tagName === 'VIDEO' || origin.tagName === 'AUDIO' ? origin : null;
+    const editable = origin.closest
+      ? origin.closest('input, textarea, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]')
+      : null;
+    let selectionText = '';
+    try {
+      selectionText = String(window.getSelection() ? window.getSelection().toString() : '').trim();
+      if (selectionText.length > 1200) selectionText = selectionText.slice(0, 1200);
+    } catch {
+      /* ignore */
+    }
+    let linkURL = '';
+    if (anchor && anchor.href) {
+      try {
+        const url = new URL(anchor.href, location.href);
+        if (/^(https?|mailto|tel):$/i.test(url.protocol)) linkURL = url.href;
+      } catch {
+        /* ignore */
+      }
+    }
+    let mediaType = '';
+    let srcURL = '';
+    if (img && img.currentSrc) {
+      mediaType = 'image';
+      srcURL = img.currentSrc;
+    } else if (img && img.src) {
+      mediaType = 'image';
+      srcURL = img.src;
+    } else if (media) {
+      mediaType = media.tagName.toLowerCase();
+      srcURL = media.currentSrc || media.src || '';
+    }
+    const isEditable = !!editable && !(editable.tagName === 'INPUT' && String(editable.type).toLowerCase() === 'file');
+    if (!linkURL && !srcURL && !selectionText && !isEditable) return null;
+    return {
+      x: Math.round(clientX + (window.scrollX || 0)),
+      y: Math.round(clientY + (window.scrollY || 0)),
+      linkURL,
+      srcURL,
+      mediaType,
+      selectionText,
+      isEditable
+    };
+  };
+
+  window.addEventListener(
+    'touchstart',
+    (event) => {
+      cancel();
+      if (event.touches.length !== 1) return;
+      const touch = event.touches[0];
+      const target = event.target;
+      const x = touch.clientX;
+      const y = touch.clientY;
+      const timer = setTimeout(() => {
+        press = null;
+        const info = describe(target, x, y);
+        if (info) ipcRenderer.send('page:context', info);
+      }, DELAY);
+      press = { x, y, timer };
+    },
+    { capture: true, passive: true }
+  );
+
+  window.addEventListener(
+    'touchmove',
+    (event) => {
+      if (!press) return;
+      const touch = event.touches[0];
+      if (!touch) return cancel();
+      if (Math.hypot(touch.clientX - press.x, touch.clientY - press.y) > MOVE) cancel();
+    },
+    { capture: true, passive: true }
+  );
+  window.addEventListener('touchend', cancel, { capture: true, passive: true });
+  window.addEventListener('touchcancel', cancel, { capture: true, passive: true });
+  window.addEventListener('scroll', cancel, { capture: true, passive: true });
+  window.addEventListener('blur', cancel);
+}
+
+installLongPressMenu();
+
 /**
  * Touch gestures:
  *  - swipe right from the left edge  -> back

@@ -12,6 +12,7 @@ const {
   Menu,
   shell,
   clipboard,
+  nativeImage,
   desktopCapturer,
   dialog
 } = require('electron');
@@ -97,6 +98,8 @@ let quitting = false;
 // page waiting for an answer from the chrome renderer.
 const pendingFilePicks = new Map();
 let filePickSeq = 1;
+// What the last long-press / right-click pointed at, until an action is chosen.
+let contextMenuState = null;
 
 const broadcast = (channel, payload) => {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -495,6 +498,9 @@ function handleTabEvent(type, payload) {
     broadcast('fullscreen', payload);
   } else if (type === 'tab-activated') {
     broadcast('tab-activated', payload);
+  } else if (type === 'context-menu') {
+    const tab = tabs?.tabs.get(Number(payload?.tabId));
+    openContextMenu(tab, payload?.params || {}, { fromTouch: false });
   }
 }
 
@@ -1044,6 +1050,90 @@ function registerIpc() {
     return true;
   });
 
+  // Touch long-press arrives from the page preload with the element it found.
+  ipcMain.on('page:context', (event, payload = {}) => {
+    if (!tabs) return;
+    const tab = tabs.list().find((t) => t.wc === event.sender);
+    if (!tab) return;
+    openContextMenu(tab, payload, { fromTouch: true });
+  });
+
+  ipcMain.handle('context:action', async (event, payload = {}) => {
+    if (!mainWindow || event.sender !== mainWindow.webContents) return false;
+    const ctx = contextMenuState;
+    if (!ctx) return false;
+    contextMenuState = null;
+    const tab = tabs.tabs.get(ctx.tabId);
+    if (!tab || tab.wc.isDestroyed()) return false;
+    const p = ctx.params;
+    const action = String(payload.action || '');
+
+    if (action === 'open-link' && p.linkURL) {
+      if (/^(mailto|tel|sms):/i.test(p.linkURL)) shell.openExternal(p.linkURL).catch(() => {});
+      else tabs.create({ url: p.linkURL, activate: true });
+    } else if (action === 'copy-link' && p.linkURL) {
+      clipboard.writeText(p.linkURL);
+      broadcast('toast', { text: t('toast.linkCopied') });
+    } else if (action === 'open-image' && p.srcURL) {
+      tabs.create({ url: p.srcURL, activate: true });
+    } else if (action === 'open-media' && p.srcURL) {
+      tabs.create({ url: p.srcURL, activate: true });
+    } else if (action === 'save-image' && p.srcURL) {
+      try {
+        tab.wc.downloadURL(p.srcURL);
+      } catch {
+        broadcast('toast', { text: t('download.failed', { name: t('context.image') }) });
+      }
+    } else if (action === 'save-media' && p.srcURL) {
+      try {
+        tab.wc.downloadURL(p.srcURL);
+      } catch {
+        broadcast('toast', { text: t('download.failed', { name: t('context.media') }) });
+      }
+    } else if (action === 'copy-image' && p.srcURL) {
+      let copied = false;
+      try {
+        const response = await tab.wc.session.fetch(p.srcURL, { credentials: 'include' });
+        if (response.ok) {
+          const image = nativeImage.createFromBuffer(Buffer.from(await response.arrayBuffer()));
+          if (!image.isEmpty()) {
+            clipboard.writeImage(image);
+            copied = true;
+          }
+        }
+      } catch {
+        /* fall back to the browser's hit-test copy */
+      }
+      if (!copied) {
+        try {
+          tab.wc.copyImageAt(Math.round(p.x), Math.round(p.y));
+          copied = true;
+        } catch {
+          copied = false;
+        }
+      }
+      if (copied) broadcast('toast', { text: t('toast.imageCopied') });
+    } else if (action === 'copy-text' && p.selectionText) {
+      clipboard.writeText(p.selectionText);
+      broadcast('toast', { text: t('toast.textCopied') });
+    } else if (action === 'search-text' && p.selectionText) {
+      tabs.create({ url: searchUrl(p.selectionText, settings.get('searchEngine')), activate: true });
+    } else if (action === 'paste') {
+      tab.wc.paste();
+    } else if (action === 'select-all') {
+      tab.wc.selectAll();
+    } else if (action === 'back') {
+      tabs.goBack();
+    } else if (action === 'forward') {
+      tabs.goForward();
+    } else if (action === 'reload') {
+      tab.wc.reload();
+    } else if (action === 'find') {
+      tabs.active === tab ? broadcast('open-find') : null;
+    }
+    return true;
+  });
+
   // Gestures arrive from the page preload of whichever tab was swiped.
   ipcMain.on('page:gesture', (event, payload = {}) => {
     if (!tabs) return;
@@ -1053,6 +1143,38 @@ function registerIpc() {
     else if (payload.type === 'forward') tabs.goForward();
     else if (payload.type === 'reload') tab.wc.reload();
   });
+}
+
+function normalizeContextParams(raw = {}) {
+  const mediaType = String(raw.mediaType || '').toLowerCase();
+  return {
+    x: Number(raw.x) || 0,
+    y: Number(raw.y) || 0,
+    linkURL: typeof raw.linkURL === 'string' ? raw.linkURL : '',
+    srcURL: typeof raw.srcURL === 'string' ? raw.srcURL : '',
+    mediaType: ['image', 'video', 'audio', 'canvas'].includes(mediaType) ? mediaType : '',
+    selectionText:
+      typeof raw.selectionText === 'string' ? raw.selectionText.trim().slice(0, 1200) : '',
+    isEditable: !!raw.isEditable,
+    pageURL: typeof raw.pageURL === 'string' ? raw.pageURL : ''
+  };
+}
+
+function hasContextActions(p) {
+  return !!(p.linkURL || p.srcURL || p.selectionText || p.isEditable);
+}
+
+function openContextMenu(tab, rawParams, { fromTouch = false } = {}) {
+  if (!tab || !tabs) return;
+  const params = normalizeContextParams(rawParams);
+  const now = Date.now();
+  if (contextMenuState && contextMenuState.tabId === tab.id && now - contextMenuState.at < 800) {
+    return;
+  }
+  const actionable = hasContextActions(params);
+  if (!actionable && fromTouch) return;
+  contextMenuState = { tabId: tab.id, params, at: now };
+  broadcast('context:open', { ...params, mouse: !fromTouch, generic: !actionable });
 }
 
 function appInfo() {
