@@ -2,7 +2,7 @@
   "name": "adwa-browser",
   "productName": "Adwa",
   "desktopName": "adwa-browser.desktop",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "A beautiful mobile browser for Adwaita (Phosh / GNOME Mobile), built on the Chromium engine.",
   "author": {
     "name": "Adwa contributors",
