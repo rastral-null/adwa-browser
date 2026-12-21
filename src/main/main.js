@@ -59,7 +59,7 @@ const ISLAND_PRELOAD = path.join(__dirname, '..', 'preload', 'island.js');
 const ISLAND_HTML = path.join(RENDERER_DIR, 'island.html');
 // The floating bottom bar lives in its own small view so pages can extend to
 // the bottom edge and scroll behind it. Only this rectangle captures touches.
-const ISLAND_VIEW_WIDTH = 236;
+const ISLAND_VIEW_WIDTH = 372;
 const ISLAND_VIEW_HEIGHT = 84;
 const WALLPAPER_PRESETS = new Set(['none', 'mist', 'dusk', 'meadow']);
 const WALLPAPER_EXT = /\.(jpe?g|png|webp|gif|bmp|avif)$/i;
@@ -170,6 +170,9 @@ function islandState() {
     activeId: state.activeId,
     canGoBack: !!(active && active.canGoBack),
     canGoForward: !!(active && active.canGoForward),
+    canHome: !!(active && !active.isNewTab),
+    canRead: !!(active && !active.isNewTab && (active.isReader || /^https?:/i.test(active.url))),
+    isReader: !!(active && active.isReader),
     private: !!(active && active.private),
     overlay: islandOverlayKind,
     fullscreen: !!state.fullscreen

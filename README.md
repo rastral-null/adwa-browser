@@ -34,9 +34,10 @@ away — see [Languages](#languages).
 - **Reader mode** — clean article text through Mozilla Readability.
 - **Start page** — clock, search, frequently visited sites, recent history,
   and wallpapers: three built-in scenes or your own photo.
-- **Adwa Mist glass** — the floating bottom island, address bar and sheets share
-  one accent-tinted frosted material with a specular rim; pages end above the
-  island so every element stays visible, and the capsule never covers content.
+- **Adwa Mist glass** — the wide floating bottom capsule, address bar and sheets
+  share one accent-tinted frosted material with a specular rim; pages end above
+  it so every element stays visible. The capsule holds back, forward, home,
+  reader mode, tabs and menu, and reader mode toggles back to the article.
 - **Gestures** — swipe from the left edge to go back, from the right to go
   forward, pull down to reload.
 - **File uploads** — a built-in touch file picker for `<input type="file">`

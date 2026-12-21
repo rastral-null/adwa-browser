@@ -532,13 +532,17 @@ class TabManager {
 
   async reader() {
     const tab = this.active;
-    if (!tab || !isHttp(tab.url)) return;
+    if (!tab) return;
+    const currentUrl = tab.wc.getURL() || '';
+    if (currentUrl.startsWith('file://') && currentUrl.includes('/reader.html')) {
+      // Toggle reader mode off: return to the page it was opened from.
+      if (tab.originalUrl) await this.load(tab, tab.originalUrl);
+      else tab.wc.navigationHistory.goBack();
+      return;
+    }
+    if (!isHttp(tab.url)) return;
     let article = null;
     this.onEvent('toast', { text: t('reader.loading') });
-    if (tab.url.startsWith('file://') && tab.url.includes('/reader.html')) {
-      // Already in reader mode: the tab keeps the original address.
-      if (tab.originalUrl) tab.url = tab.originalUrl;
-    }
     try {
       const source = require('fs').readFileSync(
         require.resolve('@mozilla/readability/Readability.js'),
@@ -701,7 +705,14 @@ class TabManager {
       activeId: this.activeId,
       overlay: this.overlay,
       fullscreen: this.mediaFullscreen,
-      tabs: this.list().map((tab) => ({
+      tabs: this.list().map((tab) => {
+        let liveUrl = tab.url;
+        try {
+          liveUrl = tab.wc.getURL() || tab.url;
+        } catch {
+          /* destroyed */
+        }
+        return {
         id: tab.id,
         title: tab.title || prettyUrl(tab.url, { t }) || t('tab.new'),
         url: tab.url,
@@ -713,11 +724,12 @@ class TabManager {
         canGoForward: tab.canGoForward,
         media: tab.media,
         desktop: tab.desktop,
-        isNewTab: tab.url === NEWTAB_URL || tab.url.startsWith('file://') && tab.url.includes('/newtab.html'),
-        isReader: tab.url.startsWith('file://') && tab.url.includes('/reader.html'),
+        isNewTab: liveUrl === NEWTAB_URL || liveUrl.startsWith('file://') && liveUrl.includes('/newtab.html'),
+        isReader: liveUrl.startsWith('file://') && liveUrl.includes('/reader.html'),
         originalUrl: tab.originalUrl || null,
         host: hostOf(tab.url)
-      }))
+        };
+      })
     };
   }
 }

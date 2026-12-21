@@ -3,8 +3,24 @@
 const api = window.adwa;
 
 const LABELS = {
-  en: { back: 'Back', forward: 'Forward', tabs: 'Tabs', menu: 'Menu', controls: 'Browser controls' },
-  ru: { back: 'Назад', forward: 'Вперёд', tabs: 'Вкладки', menu: 'Меню', controls: 'Управление браузером' }
+  en: {
+    back: 'Back',
+    forward: 'Forward',
+    home: 'Home',
+    reader: 'Reader mode',
+    tabs: 'Tabs',
+    menu: 'Menu',
+    controls: 'Browser controls'
+  },
+  ru: {
+    back: 'Назад',
+    forward: 'Вперёд',
+    home: 'Домой',
+    reader: 'Режим чтения',
+    tabs: 'Вкладки',
+    menu: 'Меню',
+    controls: 'Управление браузером'
+  }
 };
 
 const els = {
@@ -13,6 +29,10 @@ const els = {
   backIcon: document.getElementById('backIcon'),
   forward: document.getElementById('forwardBtn'),
   forwardIcon: document.getElementById('forwardIcon'),
+  home: document.getElementById('homeBtn'),
+  homeIcon: document.getElementById('homeIcon'),
+  reader: document.getElementById('readerBtn'),
+  readerIcon: document.getElementById('readerIcon'),
   tabs: document.getElementById('tabsBtn'),
   tabsIcon: document.getElementById('tabsIcon'),
   count: document.getElementById('tabCount'),
@@ -28,6 +48,8 @@ function applyLabels() {
   els.island.setAttribute('aria-label', l.controls);
   els.back.setAttribute('aria-label', l.back);
   els.forward.setAttribute('aria-label', l.forward);
+  els.home.setAttribute('aria-label', l.home);
+  els.reader.setAttribute('aria-label', state.isReader ? l.reader + (locale === 'ru' ? ' — выключить' : ' — turn off') : l.reader);
   els.tabs.setAttribute('aria-label', l.tabs);
   els.menu.setAttribute('aria-label', l.menu);
 }
@@ -43,6 +65,10 @@ function applyState(next = {}) {
   state = { ...state, ...next };
   els.back.disabled = !state.canGoBack;
   els.forward.disabled = !state.canGoForward;
+  els.home.disabled = !state.canHome;
+  els.reader.disabled = !state.canRead;
+  els.reader.classList.toggle('on', !!state.isReader);
+  applyLabels();
   els.tabs.classList.toggle('active', state.overlay === 'tabs');
   els.menu.classList.toggle('active', !!state.overlay && state.overlay !== 'tabs');
   const showCount = state.count > 1;
@@ -53,11 +79,15 @@ function applyState(next = {}) {
 function bind() {
   els.backIcon.innerHTML = window.icon('back');
   els.forwardIcon.innerHTML = window.icon('forward');
+  els.homeIcon.innerHTML = window.icon('home');
+  els.readerIcon.innerHTML = window.icon('book');
   els.tabsIcon.innerHTML = window.icon('tabs');
   els.menuIcon.innerHTML = window.icon('menu');
 
   els.back.addEventListener('click', () => api.invoke('tab:action', { action: 'back' }));
   els.forward.addEventListener('click', () => api.invoke('tab:action', { action: 'forward' }));
+  els.home.addEventListener('click', () => api.invoke('tab:action', { action: 'home' }));
+  els.reader.addEventListener('click', () => api.invoke('tab:action', { action: 'reader' }));
   els.tabs.addEventListener('click', () => api.invoke('island:overlay', { kind: 'tabs' }));
   els.menu.addEventListener('click', () => api.invoke('island:overlay', { kind: 'menu' }));
 
