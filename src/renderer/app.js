@@ -45,6 +45,8 @@ const state = {
   bookmarks: [],
   bookmarkedActive: false,
   backdrop: '',
+  customWallpaper: '',
+  pickingWallpaper: false,
   toastTimer: null,
   measureRaf: null
 };
@@ -356,7 +358,14 @@ function bindStatic() {
     const accentBtn = event.target.closest('[data-accent-value]');
     if (accentBtn) {
       api.invoke('settings:set', { key: 'accent', value: accentBtn.dataset.accentValue });
+      return;
     }
+    const wpBtn = event.target.closest('[data-wallpaper-value]');
+    if (wpBtn) {
+      api.invoke('settings:set', { key: 'wallpaper', value: wpBtn.dataset.wallpaperValue });
+      return;
+    }
+    if (event.target.closest('[data-wallpaper-pick]')) chooseWallpaper();
   });
   els.settingsContent.addEventListener('change', (event) => {
     const select = event.target.closest('[data-key]');
@@ -462,6 +471,15 @@ function subscribe() {
     els.findCount.textContent = result.matches ? `${result.active}/${result.matches}` : '0/0';
   });
   api.on('open-find', () => openFind());
+  // Requests from the floating island view that lives above the pages.
+  api.on('open-tabs', () => {
+    if (state.overlay === 'tabs') closeOverlay();
+    else openTabs();
+  });
+  api.on('open-menu', () => {
+    if (state.overlay === 'menu') closeOverlay();
+    else openMenu();
+  });
   api.on('focus-omnibox', () => openOmni());
   api.on('escape', () => {
     if (state.overlay) closeOverlay();
@@ -626,7 +644,7 @@ async function showOverlayUi() {
 
 async function openOverlay(kind, render) {
   if (!state.overlay) {
-    await api.invoke('ui:overlay', true);
+    await api.invoke('ui:overlay', { open: true, kind });
   }
   state.overlay = kind;
   await showOverlayUi();
@@ -702,7 +720,7 @@ async function closeOverlay() {
   els.backdrop.hidden = true;
   els.findInput.blur?.();
   measure();
-  await api.invoke('ui:overlay', false);
+  await api.invoke('ui:overlay', { open: false });
   return kind;
 }
 
@@ -1221,7 +1239,27 @@ async function handleListAction() {
 
 /* ------------------------------------------------------------------ settings */
 
+async function chooseWallpaper() {
+  if (state.pickingWallpaper) return;
+  state.pickingWallpaper = true;
+  try {
+    const result = await api.invoke('wallpaper:choose');
+    if (result && result.picked) {
+      state.customWallpaper = await api.invoke('wallpaper:preview').catch(() => '');
+    }
+  } catch {
+    /* keep the current wallpaper */
+  }
+  state.pickingWallpaper = false;
+  // The in-shell file picker replaced the Settings sheet; slide it back in
+  // once the picker has finished closing so the new preview is visible.
+  setTimeout(() => {
+    if (!state.overlay) openSettings().catch(() => {});
+  }, OVERLAY_EXIT_MS + 90);
+}
+
 async function openSettings(scrollAbout = false) {
+  state.customWallpaper = await api.invoke('wallpaper:preview').catch(() => '');
   await openOverlay('settings', async () => {
     renderSettings();
     if (scrollAbout) {
@@ -1241,6 +1279,31 @@ function toggleRow(key, title, sub, value) {
       </div>
       <button class="switch ${value ? 'on' : ''}" type="button" role="switch" aria-checked="${value}" data-key="${key}"></button>
     </div>`;
+}
+
+function wallpaperCard(key, current) {
+  const selected = current === key;
+  const label = t(`wallpaper.${key}`);
+  const hasCustom = key === 'custom' && !!state.customWallpaper;
+  // With no saved photo yet the custom swatch opens the picker directly;
+  // once a photo exists, tapping it just switches back to that photo.
+  const attr = key === 'custom' && !hasCustom ? 'data-wallpaper-pick' : `data-wallpaper-value="${key}"`;
+  const preview = hasCustom
+    ? ` style="background-image: url('${state.customWallpaper}')"`
+    : '';
+  const glyph =
+    key === 'custom' && !hasCustom ? `<span class="wp-glyph">${icon('image')}</span>` : '';
+  return `<button
+    type="button"
+    class="wp-option ${selected ? 'selected' : ''}"
+    ${attr}
+    role="radio"
+    aria-checked="${selected}"
+    aria-label="${esc(label)}"
+  >
+    <span class="wp-swatch wp-${key}"${preview}>${glyph}<span class="wp-check">${icon('check')}</span></span>
+    <span class="wp-name">${esc(label)}</span>
+  </button>`;
 }
 
 function renderSettings() {
@@ -1323,6 +1386,29 @@ function renderSettings() {
             ></button>`
           ).join('')}
         </div>
+      </div>
+    </div>
+
+    <div class="settings-group-label">${esc(t('settings.wallpaper'))}</div>
+    <div class="settings-group wallpaper-group">
+      <div class="settings-row wallpaper-row">
+        <div class="settings-row-text">
+          <div class="settings-row-title">${esc(t('settings.wallpaper'))}</div>
+          <div class="settings-row-sub">${esc(t('settings.wallpaperHint'))}</div>
+        </div>
+      </div>
+      <div class="wallpaper-grid" role="radiogroup" aria-label="${esc(t('settings.wallpaper'))}">
+        ${wallpaperCard('none', s.wallpaper || 'none')}
+        ${wallpaperCard('mist', s.wallpaper || 'none')}
+        ${wallpaperCard('dusk', s.wallpaper || 'none')}
+        ${wallpaperCard('meadow', s.wallpaper || 'none')}
+        ${wallpaperCard('custom', s.wallpaper || 'none')}
+      </div>
+      <div class="wallpaper-actions">
+        <button class="wallpaper-choose" type="button" data-wallpaper-pick>
+          ${icon('image')}
+          <span>${esc(t(state.customWallpaper ? 'wallpaper.change' : 'wallpaper.choose'))}</span>
+        </button>
       </div>
     </div>
 

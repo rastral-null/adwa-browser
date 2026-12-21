@@ -60,6 +60,22 @@ function setClock() {
   }
 }
 
+function applyWallpaper(next = {}) {
+  const root = document.documentElement;
+  const wp = next.wallpaper || 'none';
+  if (wp === 'custom') {
+    if (next.wallpaperImage) {
+      root.style.setProperty('--wallpaper-image', `url("${next.wallpaperImage}")`);
+    }
+    // A missing photo (for example after the data folder was cleared) falls
+    // back to the plain start page instead of an empty dark canvas.
+    root.dataset.wallpaper = root.style.getPropertyValue('--wallpaper-image') ? 'custom' : 'none';
+    return;
+  }
+  root.dataset.wallpaper = wp;
+  root.style.removeProperty('--wallpaper-image');
+}
+
 function readyForSearch() {
   els.go.classList.toggle('ready', !!els.input.value.trim());
 }
@@ -182,6 +198,7 @@ async function load() {
   // Follow the accent and OLED choices from Settings on the start page too.
   document.documentElement.dataset.accent = data.accent || 'blue';
   document.documentElement.classList.toggle('oled', data.theme === 'oled');
+  applyWallpaper(data);
   setClock();
 
   if (data.greeting) els.greeting.textContent = data.greeting;
@@ -209,6 +226,7 @@ async function load() {
     api.onSettings((next) => {
       if (next.accent) document.documentElement.dataset.accent = next.accent;
       if (next.theme) document.documentElement.classList.toggle('oled', next.theme === 'oled');
+      applyWallpaper(next);
     });
   }
 }

@@ -13,6 +13,7 @@ const {
   shell,
   clipboard,
   nativeImage,
+  WebContentsView,
   desktopCapturer,
   dialog
 } = require('electron');
@@ -54,6 +55,15 @@ function resolveLocale() {
 
 const t = (key, params) => tr(getUiLocale(), key, params);
 const CHROME_PRELOAD = path.join(__dirname, '..', 'preload', 'chrome.js');
+const ISLAND_PRELOAD = path.join(__dirname, '..', 'preload', 'island.js');
+const ISLAND_HTML = path.join(RENDERER_DIR, 'island.html');
+// The floating bottom bar lives in its own small view so pages can extend to
+// the bottom edge and scroll behind it. Only this rectangle captures touches.
+const ISLAND_VIEW_WIDTH = 236;
+const ISLAND_VIEW_HEIGHT = 96;
+const WALLPAPER_PRESETS = new Set(['none', 'mist', 'dusk', 'meadow']);
+const WALLPAPER_EXT = /\.(jpe?g|png|webp|gif|bmp|avif)$/i;
+const WALLPAPER_MAX_BYTES = 40 * 1024 * 1024;
 const PRIVATE_PARTITION = 'adwa-private';
 const isWayland = !!(process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === 'wayland');
 
@@ -82,6 +92,8 @@ if (!gotLock) {
 }
 
 let mainWindow = null;
+let islandView = null;
+let islandOverlayKind = null;
 let tabs = null;
 let settings = null;
 let history = null;
@@ -93,6 +105,7 @@ let privateSession = null;
 const downloads = new Map();
 let downloadSeq = 1;
 let quitting = false;
+const wallpaperCache = { key: '', url: '' };
 // File inputs are served by Adwa's own mobile picker instead of Electron's
 // native GTK dialog, which crashes under Phosh/Wayland. Each entry is one
 // page waiting for an answer from the chrome renderer.
@@ -107,9 +120,139 @@ const broadcast = (channel, payload) => {
   }
 };
 
+// ---- floating island (bottom bar) -----------------------------------------
+function layoutIsland() {
+  if (!islandView || !mainWindow || mainWindow.isDestroyed()) return;
+  if (islandView.webContents.isDestroyed()) return;
+  const { width, height } = mainWindow.getContentBounds();
+  const w = Math.min(ISLAND_VIEW_WIDTH, Math.max(0, width));
+  const h = Math.min(ISLAND_VIEW_HEIGHT, Math.max(0, height));
+  try {
+    islandView.setBounds({ x: Math.round((width - w) / 2), y: height - h, width: w, height: h });
+  } catch {
+    /* window closing */
+  }
+}
+
+// Detach and re-add so the island is last in both the paint order and the
+// input hit-test order; a plain addChildView on an existing child left pages
+// receiving the touches aimed at the capsule.
+function raiseIsland() {
+  if (!islandView || !mainWindow || mainWindow.isDestroyed()) return;
+  try {
+    mainWindow.contentView.removeChildView(islandView);
+  } catch {
+    /* was not attached yet */
+  }
+  try {
+    mainWindow.contentView.addChildView(islandView);
+  } catch {
+    /* ignore */
+  }
+  layoutIsland();
+}
+
+function setIslandVisible(visible) {
+  if (!islandView || islandView.webContents.isDestroyed()) return;
+  try {
+    islandView.setVisible(!!visible);
+  } catch {
+    /* ignore */
+  }
+}
+
+function islandState() {
+  const state = tabs ? tabs.state() : { tabs: [], activeId: null, overlay: false, fullscreen: false };
+  const active = state.tabs.find((tab) => tab.id === state.activeId) || null;
+  return {
+    count: state.tabs.length,
+    activeId: state.activeId,
+    canGoBack: !!(active && active.canGoBack),
+    canGoForward: !!(active && active.canGoForward),
+    private: !!(active && active.private),
+    overlay: islandOverlayKind,
+    fullscreen: !!state.fullscreen
+  };
+}
+
+function islandSettings() {
+  return {
+    accent: settings.get('accent') || 'blue',
+    theme: settings.get('theme') || 'auto',
+    locale: getUiLocale()
+  };
+}
+
+function pushIslandState() {
+  if (!islandView || islandView.webContents.isDestroyed()) return;
+  try {
+    islandView.webContents.send('island:state', islandState());
+  } catch {
+    /* ignore */
+  }
+}
+
+function pushIslandSettings() {
+  if (!islandView || islandView.webContents.isDestroyed()) return;
+  try {
+    islandView.webContents.send('island:settings', islandSettings());
+  } catch {
+    /* ignore */
+  }
+}
+
+// ---- wallpapers for the start page ----------------------------------------
+function wallpaperDir() {
+  return path.join(userDataPath(), 'wallpapers');
+}
+
+function customWallpaperFile() {
+  try {
+    const name = fs.readdirSync(wallpaperDir()).find((entry) => entry.startsWith('custom.'));
+    return name ? path.join(wallpaperDir(), name) : '';
+  } catch {
+    return '';
+  }
+}
+
+// Kept small (<= 1440px, JPEG) so shipping it to start pages over IPC stays
+// cheap and scrolling the home screen never fights a huge bitmap.
+function customWallpaperDataUrl() {
+  if (settings?.get('wallpaper') !== 'custom') return '';
+  const file = customWallpaperFile();
+  if (!file) return '';
+  let stat;
+  try {
+    stat = fs.statSync(file);
+  } catch {
+    return '';
+  }
+  const key = `${file}:${stat.mtimeMs}:${stat.size}`;
+  if (wallpaperCache.key === key) return wallpaperCache.url;
+  try {
+    const bytes = fs.readFileSync(file);
+    const url = `data:image/jpeg;base64,${bytes.toString('base64')}`;
+    wallpaperCache.key = key;
+    wallpaperCache.url = url;
+    return url;
+  } catch {
+    return '';
+  }
+}
+
+function newtabSettings() {
+  return {
+    accent: settings.get('accent') || 'blue',
+    theme: settings.get('theme') || 'auto',
+    wallpaper: settings.get('wallpaper') || 'none',
+    wallpaperImage: customWallpaperDataUrl()
+  };
+}
+
 const notifyState = throttle(() => {
   if (!tabs) return;
   broadcast('state', tabs.state());
+  pushIslandState();
 }, 40);
 
 function userDataPath() {
@@ -239,12 +382,22 @@ function createWindow() {
       }, 420);
     }
   });
-  mainWindow.on('resize', () => tabs?.layout());
+  mainWindow.on('resize', () => {
+    tabs?.layout();
+    layoutIsland();
+  });
   mainWindow.on('closed', () => {
+    islandView = null;
     mainWindow = null;
   });
-  mainWindow.on('enter-full-screen', () => tabs?.layout());
-  mainWindow.on('leave-full-screen', () => tabs?.layout());
+  mainWindow.on('enter-full-screen', () => {
+    tabs?.layout();
+    layoutIsland();
+  });
+  mainWindow.on('leave-full-screen', () => {
+    tabs?.layout();
+    layoutIsland();
+  });
 
   tabs = new TabManager({
     win: mainWindow,
@@ -252,8 +405,30 @@ function createWindow() {
     history,
     onState: () => notifyState(),
     onEvent: handleTabEvent,
+    onViewAdded: () => raiseIsland(),
     onThumbnail: (dataUrl, tab) => broadcast('overlay-thumb', { src: dataUrl, id: tab?.id })
   });
+
+  // The bottom capsule sits in a tiny transparent WebContentsView above the
+  // pages. Pages now reach the bottom edge and are visible around the pill.
+  islandView = new WebContentsView({
+    webPreferences: {
+      preload: ISLAND_PRELOAD,
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      spellcheck: false
+    }
+  });
+  islandView.setBackgroundColor('#00000000');
+  islandView.webContents.on('console-message', (event, level, message) => {
+    if (level >= 1) console.log('[island]', message);
+  });
+  islandView.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  islandView.webContents.on('will-navigate', (event) => event.preventDefault());
+  mainWindow.contentView.addChildView(islandView);
+  layoutIsland();
+  islandView.webContents.loadFile(ISLAND_HTML);
 
   mainWindow.on('close', () => {
     if (!quitting) saveSession();
@@ -500,6 +675,8 @@ function handleTabEvent(type, payload) {
     broadcast('find-result', payload);
   } else if (type === 'fullscreen') {
     broadcast('fullscreen', payload);
+    // The floating capsule is hidden together with the bars in fullscreen.
+    setIslandVisible(!payload?.value && !tabs?.overlay);
   } else if (type === 'tab-activated') {
     broadcast('tab-activated', payload);
   } else if (type === 'context-menu') {
@@ -654,8 +831,7 @@ function newtabData(sender) {
     bookmarks: bookmarks.items.slice(0, 8),
     recent: history.list('', 5),
     searchEngine: engineName(settings.get('searchEngine'), getUiLocale()),
-    accent: settings.get('accent') || 'blue',
-    theme: settings.get('theme') || 'auto',
+    ...newtabSettings(),
     greeting: greetingText(),
     locale: getUiLocale(),
     language: getUiLocale(),
@@ -692,10 +868,28 @@ function registerIpc() {
     if (tabs) tabs.setMetrics(metrics || {});
   });
 
-  ipcMain.handle('ui:overlay', async (event, open) => {
+  ipcMain.handle('ui:overlay', async (event, payload) => {
     if (!tabs) return false;
-    await tabs.setOverlay(!!open);
+    const open = typeof payload === 'object' && payload ? !!payload.open : !!payload;
+    const kind = typeof payload === 'object' && payload ? payload.kind || null : null;
+    islandOverlayKind = open ? kind : null;
+    await tabs.setOverlay(open);
+    raiseIsland();
+    setIslandVisible(!tabs.overlay && !tabs.mediaFullscreen);
+    pushIslandState();
     return tabs.overlay;
+  });
+
+  ipcMain.handle('island:ready', () => ({
+    state: islandState(),
+    settings: islandSettings()
+  }));
+
+  ipcMain.handle('island:overlay', (event, payload = {}) => {
+    if (!islandView || event.sender !== islandView.webContents) return false;
+    if (payload.kind === 'tabs') broadcast('open-tabs');
+    else if (payload.kind === 'menu') broadcast('open-menu');
+    return true;
   });
 
   ipcMain.handle('state:get', () => tabs.state());
@@ -778,6 +972,7 @@ function registerIpc() {
       'adblock',
       'theme',
       'accent',
+      'wallpaper',
       'historyEnabled',
       'suggestions',
       'mobileSite',
@@ -785,6 +980,12 @@ function registerIpc() {
       'uiLanguage'
     ]);
     if (!allowed.has(payload.key)) return settings.all();
+    if (payload.key === 'wallpaper') {
+      const value = payload.value;
+      if (!WALLPAPER_PRESETS.has(value) && !(value === 'custom' && customWallpaperFile())) {
+        return settings.all();
+      }
+    }
     settings.set(payload.key, payload.value);
     if (payload.key === 'theme') {
       applyTheme(payload.value);
@@ -795,9 +996,112 @@ function registerIpc() {
       setUiLocale(resolveLocale());
     }
     broadcast('settings', settings.all());
-    tabs?.pushSettings({ accent: settings.get('accent'), theme: settings.get('theme') });
-    notifyState();
+    pushIslandSettings();
+    tabs?.pushSettings(newtabSettings());
+    if (payload.key === 'wallpaper') notifyState();
     return settings.all();
+  });
+
+  ipcMain.handle('wallpaper:preview', () => customWallpaperDataUrl());
+
+  ipcMain.handle('wallpaper:choose', async (event) => {
+    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) {
+      return { ok: false };
+    }
+    // Reuse the in-shell mobile file picker (no native GTK dialog on Phosh).
+    for (const [id, request] of [...pendingFilePicks]) {
+      if (request.wc === event.sender) settleFilePick(id, null);
+    }
+    const id = filePickSeq++;
+    const request = {
+      id,
+      wc: event.sender,
+      tabId: null,
+      multiple: false,
+      directory: false,
+      accept: 'image/*',
+      resolve: null,
+      onDestroyed: null
+    };
+    const picked = await new Promise((resolve) => {
+      request.resolve = resolve;
+      pendingFilePicks.set(id, request);
+      request.onDestroyed = () => {
+        if (!pendingFilePicks.has(id)) return;
+        pendingFilePicks.delete(id);
+        resolve(null);
+      };
+      if (event.sender.isDestroyed()) {
+        request.onDestroyed();
+        return;
+      }
+      event.sender.once('destroyed', request.onDestroyed);
+      broadcast('file-picker:open', {
+        id,
+        multiple: false,
+        directory: false,
+        accept: 'image/*'
+      });
+    });
+    if (!picked || !Array.isArray(picked.files) || !picked.files.length) {
+      return { ok: true, picked: false };
+    }
+    const file = picked.files[0];
+    try {
+      if (!WALLPAPER_EXT.test(file.name || 'image.jpg')) {
+        broadcast('toast', { text: t('wallpaper.unsupported') });
+        return { ok: true, picked: false };
+      }
+      const buffer = Buffer.isBuffer(file.data) ? file.data : Buffer.from(file.data || []);
+      if (!buffer.length || buffer.length > WALLPAPER_MAX_BYTES) {
+        broadcast('toast', { text: t('wallpaper.tooLarge') });
+        return { ok: true, picked: false };
+      }
+      const image = nativeImage.createFromBuffer(buffer);
+      if (image.isEmpty()) {
+        broadcast('toast', { text: t('wallpaper.unsupported') });
+        return { ok: true, picked: false };
+      }
+      const size = image.getSize();
+      const scale = Math.min(1, 1440 / Math.max(size.width || 1, size.height || 1));
+      const resized =
+        scale < 1
+          ? image.resize({
+              width: Math.max(1, Math.round(size.width * scale)),
+              height: Math.max(1, Math.round(size.height * scale)),
+              quality: 'good'
+            })
+          : image;
+      const jpeg = resized.toJPEG(84);
+      if (!jpeg.length) {
+        broadcast('toast', { text: t('wallpaper.unsupported') });
+        return { ok: true, picked: false };
+      }
+      const dir = wallpaperDir();
+      fs.mkdirSync(dir, { recursive: true });
+      for (const old of fs.readdirSync(dir)) {
+        if (old.startsWith('custom.')) {
+          try {
+            fs.unlinkSync(path.join(dir, old));
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+      // Always stored as JPEG: it keeps the data URL sent to the start page small.
+      fs.writeFileSync(path.join(dir, 'custom.jpg'), jpeg);
+      wallpaperCache.key = '';
+      wallpaperCache.url = '';
+      settings.set('wallpaper', 'custom');
+      broadcast('settings', settings.all());
+      pushIslandSettings();
+      tabs?.pushSettings(newtabSettings());
+      notifyState();
+      return { ok: true, picked: true, settings: settings.all() };
+    } catch {
+      broadcast('toast', { text: t('wallpaper.unsupported') });
+      return { ok: true, picked: false };
+    }
   });
 
   // Remote suggestions are fetched at most once per query and reused for the

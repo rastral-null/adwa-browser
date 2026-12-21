@@ -117,7 +117,9 @@ body {
   font-size: 15px;
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  /* clip never creates a scroll container, so the root scroller keeps
+     handling touch drags (overflow-x: hidden on body used to swallow them). */
+  overflow-x: clip;
   scrollbar-width: none;
 }
 
@@ -128,9 +130,13 @@ body::-webkit-scrollbar {
   display: none;
 }
 
+html {
+  overscroll-behavior-y: none;
+}
+
 body {
-  overscroll-behavior-y: contain;
   user-select: none;
+  touch-action: pan-y;
   background:
     radial-gradient(95% 42% at 8% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 70%),
     radial-gradient(80% 36% at 100% 4%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 72%),
@@ -170,7 +176,8 @@ svg {
   width: 100%;
   max-width: 720px;
   margin: 0 auto;
-  padding: 20px 18px 30px;
+  /* Leave room for the floating glass island so the footer can scroll above it. */
+  padding: 20px 18px calc(112px + env(safe-area-inset-bottom, 0px));
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -606,6 +613,149 @@ svg {
     opacity: 1;
     transform: translate3d(0, 0, 0);
   }
+}
+
+/* ------------------------------------------------------------ wallpapers
+   Three built-in "Adwa Mist" scenes plus a user photo. Each scene is a fixed
+   layer under the page, and cards turn into frosted glass so text stays
+   readable over any backdrop. */
+
+html[data-wallpaper]:not([data-wallpaper="none"]) {
+  background: #14121c;
+  --glass-edge: rgba(255, 255, 255, 0.78);
+  --glass-tint: rgba(255, 255, 255, 0.18);
+  --surface: rgba(255, 255, 255, 0.6);
+  --surface-dim: rgba(255, 255, 255, 0.44);
+  --border: rgba(255, 255, 255, 0.58);
+  --hairline: rgba(255, 255, 255, 0.48);
+  --text: #1c182b;
+  --text-2: #3e394f;
+  --text-3: #56506a;
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --shadow: 0 1px 2px rgba(20, 16, 36, 0.1), 0 14px 34px rgba(20, 16, 36, 0.18);
+  --shadow-soft: 0 1px 2px rgba(20, 16, 36, 0.08), 0 8px 22px rgba(20, 16, 36, 0.14);
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-wallpaper]:not([data-wallpaper="none"]) {
+    --glass-edge: rgba(255, 255, 255, 0.18);
+    --glass-tint: rgba(255, 255, 255, 0.05);
+    --surface: rgba(34, 31, 46, 0.58);
+    --surface-dim: rgba(22, 20, 32, 0.52);
+    --border: rgba(255, 255, 255, 0.2);
+    --hairline: rgba(255, 255, 255, 0.14);
+    --text: #f6f3fb;
+    --text-2: #ddd8eb;
+    --text-3: #b8b2ca;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 16px 38px rgba(0, 0, 0, 0.38);
+    --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 22px rgba(0, 0, 0, 0.26);
+  }
+}
+
+html[data-wallpaper]:not([data-wallpaper="none"]) body {
+  background: transparent;
+}
+
+html[data-wallpaper]:not([data-wallpaper="none"]) body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: center;
+  transform: translateZ(0);
+}
+
+html[data-wallpaper="mist"] body::before {
+  background-image:
+    radial-gradient(85% 56% at 12% 6%, #b9dcff 0%, transparent 62%),
+    radial-gradient(80% 52% at 94% 18%, #e2c9ff 0%, transparent 60%),
+    radial-gradient(110% 66% at 50% 104%, #a9e8dc 0%, transparent 62%),
+    linear-gradient(165deg, #eef5ff 0%, #dfeafb 46%, #f2e6f8 100%);
+}
+
+html[data-wallpaper="dusk"] body::before {
+  background-image:
+    radial-gradient(80% 55% at 18% 2%, #ffd39d 0%, transparent 62%),
+    radial-gradient(90% 58% at 96% 12%, #ff9fbf 0%, transparent 60%),
+    radial-gradient(110% 70% at 48% 104%, #8f8ce8 0%, transparent 64%),
+    linear-gradient(168deg, #fff1e4 0%, #f7d5df 44%, #c9c4f2 100%);
+}
+
+html[data-wallpaper="meadow"] body::before {
+  background-image:
+    radial-gradient(85% 55% at 10% 4%, #d8f2a5 0%, transparent 60%),
+    radial-gradient(85% 55% at 96% 14%, #9ee6d2 0%, transparent 62%),
+    radial-gradient(110% 70% at 50% 104%, #7fd0c6 0%, transparent 64%),
+    linear-gradient(165deg, #f1fbe3 0%, #d8f2e3 46%, #c3e7f1 100%);
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-wallpaper="mist"] body::before {
+    background-image:
+      radial-gradient(85% 56% at 12% 6%, #1d3a5e 0%, transparent 62%),
+      radial-gradient(80% 52% at 94% 18%, #3d285c 0%, transparent 60%),
+      radial-gradient(110% 66% at 50% 104%, #104a45 0%, transparent 62%),
+      linear-gradient(165deg, #0e1626 0%, #141b2c 46%, #20172b 100%);
+  }
+
+  html[data-wallpaper="dusk"] body::before {
+    background-image:
+      radial-gradient(80% 55% at 18% 2%, #5b2b1e 0%, transparent 62%),
+      radial-gradient(90% 58% at 96% 12%, #5a1f3f 0%, transparent 60%),
+      radial-gradient(110% 70% at 48% 104%, #241f5e 0%, transparent 64%),
+      linear-gradient(168deg, #211410 0%, #251523 44%, #17152c 100%);
+  }
+
+  html[data-wallpaper="meadow"] body::before {
+    background-image:
+      radial-gradient(85% 55% at 10% 4%, #2a4420 0%, transparent 60%),
+      radial-gradient(85% 55% at 96% 14%, #10413c 0%, transparent 62%),
+      radial-gradient(110% 70% at 50% 104%, #0d3a44 0%, transparent 64%),
+      linear-gradient(165deg, #101e14 0%, #0e231e 46%, #0c1b26 100%);
+  }
+}
+
+/* User photo: a theme-aware wash keeps the glass cards legible over any image. */
+html[data-wallpaper="custom"] body::before {
+  background-image:
+    linear-gradient(180deg, rgba(250, 248, 255, 0.6), rgba(250, 248, 255, 0.46)),
+    var(--wallpaper-image, none);
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-wallpaper="custom"] body::before {
+    background-image:
+      linear-gradient(180deg, rgba(10, 8, 18, 0.44), rgba(10, 8, 18, 0.6)),
+      var(--wallpaper-image, none);
+  }
+}
+
+html[data-wallpaper]:not([data-wallpaper="none"]) .greeting,
+html[data-wallpaper]:not([data-wallpaper="none"]) .search,
+html[data-wallpaper]:not([data-wallpaper="none"]) .quick-tile,
+html[data-wallpaper]:not([data-wallpaper="none"]) .recent {
+  backdrop-filter: blur(22px) saturate(1.55);
+  -webkit-backdrop-filter: blur(22px) saturate(1.55);
+  box-shadow: inset 0 1px 0 var(--glass-edge), var(--shadow-soft);
+}
+
+html[data-wallpaper]:not([data-wallpaper="none"]) .greeting,
+html[data-wallpaper]:not([data-wallpaper="none"]) .search {
+  box-shadow: inset 0 1px 0 var(--glass-edge), var(--shadow);
+}
+
+html[data-wallpaper]:not([data-wallpaper="none"]) .quick-tile,
+html[data-wallpaper]:not([data-wallpaper="none"]) .recent-icon {
+  background: var(--surface-dim);
+}
+
+html[data-wallpaper]:not([data-wallpaper="none"]) .search-go.ready {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 4px 14px color-mix(in srgb, var(--accent) 38%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {

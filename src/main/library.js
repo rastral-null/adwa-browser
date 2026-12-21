@@ -11,6 +11,8 @@ const SETTINGS_DEFAULTS = {
   // Accent colour used by the shell and the start page: blue, purple, green,
   // orange, pink or teal. Purely visual; the theme still decides light/dark.
   accent: 'blue',
+  // Start page wallpaper: none, a built-in preset or 'custom' (user image).
+  wallpaper: 'none',
   historyEnabled: true,
   suggestions: true,
   mobileSite: true,

@@ -31,7 +31,11 @@ away — see [Languages](#languages).
 - **Tabs** — a grid of live page thumbnails; private tabs in a separate session.
 - **Ad and tracker blocking** — Ghostery/AdGuard lists, on by default.
 - **Reader mode** — clean article text through Mozilla Readability.
-- **Start page** — clock, search, frequently visited sites, recent history.
+- **Start page** — clock, search, frequently visited sites, recent history,
+  and wallpapers: three built-in scenes or your own photo.
+- **Adwa Mist glass** — the floating bottom island, address bar and sheets share
+  one accent-tinted frosted material with a specular rim, so pages scroll behind
+  the capsule instead of stopping above it.
 - **Gestures** — swipe from the left edge to go back, from the right to go
   forward, pull down to reload.
 - **File uploads** — a built-in touch file picker for `<input type="file">`

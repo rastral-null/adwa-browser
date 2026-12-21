@@ -1,0 +1,270 @@
+/* Adwa Mist - the browser's translucent glass material, tuned for Phosh.
+   The island lives in its own transparent view above pages, so it relies on
+   layered tint, a specular rim, accent aurora and fine grain rather than
+   costly live blur of the underlying page. */
+
+:root {
+  --accent: #3584e4;
+  --accent-strong: #1c71d8;
+  --on-accent: #ffffff;
+  --ink: #201c2b;
+  --ink-soft: #5f596d;
+  --mist-top: rgba(255, 255, 255, 0.82);
+  --mist-bottom: rgba(255, 255, 255, 0.62);
+  --mist-edge: rgba(255, 255, 255, 0.95);
+  --mist-ring: rgba(30, 24, 46, 0.13);
+  --mist-shadow: rgba(24, 18, 42, 0.24);
+  --mist-accent: rgba(53, 132, 228, 0.2);
+  --badge-ring: rgba(255, 255, 255, 0.9);
+  --ease: cubic-bezier(0.22, 0.9, 0.28, 1);
+}
+
+[data-accent="purple"] {
+  --accent: #813d9c;
+  --accent-strong: #6d3285;
+  --mist-accent: rgba(129, 61, 156, 0.22);
+}
+
+[data-accent="green"] {
+  --accent: #1a8a5a;
+  --accent-strong: #14744b;
+  --mist-accent: rgba(26, 138, 90, 0.22);
+}
+
+[data-accent="orange"] {
+  --accent: #c64600;
+  --accent-strong: #a93c00;
+  --mist-accent: rgba(198, 70, 0, 0.2);
+}
+
+[data-accent="pink"] {
+  --accent: #b63b74;
+  --accent-strong: #9c315f;
+  --mist-accent: rgba(182, 59, 116, 0.2);
+}
+
+[data-accent="teal"] {
+  --accent: #007b83;
+  --accent-strong: #00666d;
+  --mist-accent: rgba(0, 123, 131, 0.2);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent: #62a0ea;
+    --accent-strong: #78aeed;
+    --on-accent: #10233a;
+    --ink: #f5f3f8;
+    --ink-soft: #c8c3d4;
+    --mist-top: rgba(42, 39, 52, 0.82);
+    --mist-bottom: rgba(28, 26, 36, 0.68);
+    --mist-edge: rgba(255, 255, 255, 0.24);
+    --mist-ring: rgba(255, 255, 255, 0.12);
+    --mist-shadow: rgba(0, 0, 0, 0.58);
+    --mist-accent: rgba(98, 160, 234, 0.24);
+    --badge-ring: rgba(32, 30, 40, 0.92);
+  }
+
+  [data-accent="purple"] {
+    --accent: #c061cb;
+    --accent-strong: #cf7bd8;
+    --on-accent: #2a0d30;
+    --mist-accent: rgba(192, 97, 203, 0.26);
+  }
+
+  [data-accent="green"] {
+    --accent: #57c99a;
+    --accent-strong: #74d7ac;
+    --on-accent: #062b1d;
+    --mist-accent: rgba(87, 201, 154, 0.25);
+  }
+
+  [data-accent="orange"] {
+    --accent: #ff8c42;
+    --accent-strong: #ffa061;
+    --on-accent: #331102;
+    --mist-accent: rgba(255, 140, 66, 0.24);
+  }
+
+  [data-accent="pink"] {
+    --accent: #ef83b1;
+    --accent-strong: #f59cc1;
+    --on-accent: #35091c;
+    --mist-accent: rgba(239, 131, 177, 0.26);
+  }
+
+  [data-accent="teal"] {
+    --accent: #4fd1d9;
+    --accent-strong: #6fdde3;
+    --on-accent: #04292c;
+    --mist-accent: rgba(79, 209, 217, 0.25);
+  }
+}
+
+html.oled {
+  --mist-top: rgba(16, 15, 20, 0.86);
+  --mist-bottom: rgba(8, 8, 10, 0.74);
+  --mist-edge: rgba(255, 255, 255, 0.17);
+  --mist-ring: rgba(255, 255, 255, 0.13);
+  --mist-shadow: rgba(0, 0, 0, 0.85);
+  --badge-ring: rgba(10, 10, 12, 0.95);
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  font-family: system-ui, "Cantarell", "Noto Sans", Inter, "Segoe UI", sans-serif;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+button {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.island {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px;
+  border-radius: 999px;
+  background:
+    linear-gradient(118deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0) 24%, rgba(255, 255, 255, 0) 72%, rgba(255, 255, 255, 0.12) 100%),
+    radial-gradient(120% 170% at 6% 0%, var(--mist-accent), transparent 52%),
+    radial-gradient(110% 160% at 96% 110%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 55%),
+    linear-gradient(180deg, var(--mist-top), var(--mist-bottom));
+  box-shadow:
+    0 0 0 1px var(--mist-ring),
+    inset 0 1px 0 var(--mist-edge),
+    inset 0 -1px 0 color-mix(in srgb, var(--accent) 26%, transparent),
+    0 8px 18px var(--mist-shadow),
+    0 2px 6px color-mix(in srgb, var(--accent) 16%, transparent);
+  backdrop-filter: blur(26px) saturate(1.8);
+  -webkit-backdrop-filter: blur(26px) saturate(1.8);
+}
+
+/* Fine frost grain, painted once; keeps flat translucent areas from looking
+   like plain opacity over busy wallpapers and pages. */
+.island::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 120px 120px;
+}
+
+.island-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  color: var(--ink);
+  transition: transform 0.14s var(--ease), color 0.18s var(--ease);
+}
+
+.island-btn:active {
+  transform: scale(0.9);
+}
+
+.island-glyph {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  transition:
+    background 0.2s var(--ease),
+    color 0.2s var(--ease),
+    box-shadow 0.2s var(--ease);
+}
+
+.island-btn:not(:disabled):active .island-glyph {
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+
+.island-btn.active {
+  color: var(--on-accent);
+}
+
+.island-btn.active .island-glyph {
+  color: var(--on-accent);
+  background:
+    radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, 0.42), transparent 46%),
+    linear-gradient(160deg, var(--accent), var(--accent-strong));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.14),
+    0 5px 15px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.island-btn:disabled {
+  opacity: 0.28;
+}
+
+.island-count {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  pointer-events: none;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 76%, white), var(--accent-strong));
+  color: var(--on-accent);
+  font-size: 10px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  box-shadow:
+    0 0 0 2px var(--badge-ring),
+    0 2px 5px rgba(0, 0, 0, 0.2);
+}
+
+.island-count[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.001ms !important;
+  }
+}

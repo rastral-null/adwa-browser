@@ -45,6 +45,7 @@ class TabManager {
     this.onState = options.onState;
     this.onEvent = options.onEvent;
     this.onThumbnail = options.onThumbnail;
+    this.onViewAdded = options.onViewAdded || null;
 
     this.tabs = new Map();
     this.order = [];
@@ -119,6 +120,8 @@ class TabManager {
     this.tabs.set(tab.id, tab);
     this.order.push(tab.id);
     this.win.contentView.addChildView(view);
+    // The floating island view has to stay above every page view.
+    if (this.onViewAdded) this.onViewAdded(view);
     this.applyUa(tab);
     this.wire(tab);
     this.layout();
@@ -447,12 +450,13 @@ class TabManager {
     // The window does not own the Phosh status bar, so the page never starts at y=0.
     const inset = Math.max(0, Math.round(this.metrics.status || 0));
     const top = hideBars ? inset : Math.max(this.metrics.top, inset);
-    const bottom = hideBars ? 0 : this.metrics.bottom;
+    // Pages run all the way to the bottom edge so their content scrolls behind
+    // the floating glass island instead of ending in a box above it.
     return {
       x: 0,
       y: Math.round(top),
       width: Math.round(width),
-      height: Math.max(0, Math.round(height - top - bottom))
+      height: Math.max(0, Math.round(height - top))
     };
   }
 

@@ -21,6 +21,8 @@ const INVOKE_CHANNELS = new Set([
   'bookmarks:remove',
   'settings:get',
   'settings:set',
+  'wallpaper:preview',
+  'wallpaper:choose',
   'suggest',
   'downloads:list',
   'downloads:action',
@@ -49,6 +51,8 @@ const EVENT_CHANNELS = new Set([
   'fullscreen',
   'tab-activated',
   'history-changed',
+  'open-tabs',
+  'open-menu',
   'file-picker:open',
   'file-picker:close',
   'context:open'

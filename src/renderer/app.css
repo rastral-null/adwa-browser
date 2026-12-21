@@ -28,6 +28,13 @@
   --scrim: rgba(24, 20, 34, 0.44);
   --glass-highlight: rgba(255, 255, 255, 0.7);
   --glass-shadow: 0 12px 36px rgba(15, 12, 25, 0.22), 0 2px 8px rgba(15, 12, 25, 0.08);
+  /* Adwa Mist: the shell's own take on liquid glass - a frosted, accent-tinted
+     veil with a specular top rim and a faint dew highlight in one corner. */
+  --mist-top: rgba(255, 255, 255, 0.9);
+  --mist-bottom: rgba(255, 255, 255, 0.72);
+  --mist-edge: rgba(255, 255, 255, 0.92);
+  --mist-sheen: rgba(255, 255, 255, 0.5);
+  --mist-shadow: 0 10px 30px rgba(20, 16, 40, 0.18), 0 2px 6px rgba(20, 16, 40, 0.08);
   --topbar-h: 60px;
   --bottombar-h: 68px;
   --radius-s: 14px;
@@ -100,6 +107,11 @@
     --scrim: rgba(0, 0, 0, 0.58);
     --glass-highlight: rgba(255, 255, 255, 0.12);
     --glass-shadow: 0 12px 36px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3);
+    --mist-top: rgba(46, 43, 58, 0.9);
+    --mist-bottom: rgba(30, 28, 40, 0.78);
+    --mist-edge: rgba(255, 255, 255, 0.2);
+    --mist-sheen: rgba(255, 255, 255, 0.12);
+    --mist-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.32);
   }
 
   [data-accent="purple"] {
@@ -154,6 +166,10 @@ html.oled {
   --shadow-2: 0 -18px 64px rgba(0, 0, 0, 0.9);
   --scrim: rgba(0, 0, 0, 0.72);
   --glass-shadow: 0 12px 36px rgba(0, 0, 0, 0.8), 0 2px 8px rgba(0, 0, 0, 0.5);
+  --mist-top: rgba(22, 21, 26, 0.92);
+  --mist-bottom: rgba(12, 11, 15, 0.84);
+  --mist-edge: rgba(255, 255, 255, 0.16);
+  --mist-sheen: rgba(255, 255, 255, 0.08);
 }
 
 * {
@@ -251,9 +267,16 @@ svg {
   left: 0;
   right: 0;
   z-index: 20;
-  padding: 10px 12px 8px;
-  background: var(--header);
-  box-shadow: 0 1px 0 var(--hairline);
+  padding: 10px 12px 10px;
+  background:
+    radial-gradient(125% 150% at 6% 0%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 58%),
+    radial-gradient(90% 130% at 100% 0%, color-mix(in srgb, var(--private) 8%, transparent), transparent 60%),
+    linear-gradient(180deg, var(--mist-top), var(--mist-bottom));
+  box-shadow:
+    inset 0 -1px 0 color-mix(in srgb, var(--accent) 16%, transparent),
+    0 1px 0 var(--hairline);
+  backdrop-filter: blur(22px) saturate(1.35);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
 }
 
 .omnibox {
@@ -264,12 +287,20 @@ svg {
   height: 46px;
   padding: 0 6px 0 14px;
   border-radius: 15px;
-  background: var(--surface);
+  /* Adwa Mist glass: translucent veil, corner sheen, accent glow underneath. */
+  background:
+    linear-gradient(128deg, var(--mist-sheen) 0%, rgba(255, 255, 255, 0) 26%, rgba(255, 255, 255, 0) 72%, color-mix(in srgb, var(--accent) 10%, transparent) 100%),
+    radial-gradient(120% 170% at 0% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 56%),
+    linear-gradient(180deg, color-mix(in srgb, var(--surface) 86%, transparent), color-mix(in srgb, var(--surface) 72%, transparent));
   /* A soft two-layer elevation reads as a floating card, not a flat bar. */
   box-shadow:
     0 0 0 1px var(--pill-ring),
-    0 1px 2px var(--pill-shadow),
-    0 8px 22px rgba(26, 20, 40, 0.05);
+    inset 0 1px 0 var(--mist-edge),
+    inset 0 -1px 0 color-mix(in srgb, var(--accent) 20%, transparent),
+    0 2px 6px var(--pill-shadow),
+    0 10px 24px color-mix(in srgb, var(--accent) 12%, transparent);
+  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
   text-align: left;
   transition: background 0.18s var(--ease), box-shadow 0.18s var(--ease);
   cursor: pointer;
@@ -663,11 +694,20 @@ body.immersive .bottombar {
   z-index: 1;
   width: 100%;
   max-height: calc(100% - 38px);
-  background: var(--surface);
+  /* The same mist material as the island, scaled up to a sheet. */
+  background:
+    linear-gradient(132deg, var(--mist-sheen) 0%, rgba(255, 255, 255, 0) 22%, rgba(255, 255, 255, 0) 76%, color-mix(in srgb, var(--accent) 9%, transparent) 100%),
+    radial-gradient(120% 62% at 8% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 58%),
+    linear-gradient(180deg, color-mix(in srgb, var(--surface) 92%, transparent), color-mix(in srgb, var(--surface) 84%, transparent));
   border: 1px solid var(--border);
   border-bottom: 0;
   border-radius: var(--radius-l) var(--radius-l) 0 0;
-  box-shadow: var(--shadow-2);
+  box-shadow:
+    inset 0 1px 0 var(--mist-edge),
+    inset 0 -1px 0 color-mix(in srgb, var(--accent) 14%, transparent),
+    var(--shadow-2);
+  backdrop-filter: blur(28px) saturate(1.55);
+  -webkit-backdrop-filter: blur(28px) saturate(1.55);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1718,7 +1758,7 @@ body.immersive .bottombar {
 }
 
 .settings-group {
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-m);
   margin: 6px 0 16px;
@@ -1762,6 +1802,164 @@ body.immersive .bottombar {
   font-size: 12px;
   color: var(--text-3);
   margin-top: 1px;
+}
+
+.wallpaper-row {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+
+.wallpaper-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  padding: 4px 12px 10px;
+}
+
+.wp-option {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+  transition: transform 0.14s var(--ease);
+}
+
+.wp-option:active {
+  transform: scale(0.95);
+}
+
+.wp-swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: 13px;
+  border: 1px solid var(--hairline);
+  overflow: hidden;
+  background-size: cover;
+  background-position: center;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 2px 6px rgba(20, 16, 40, 0.12);
+}
+
+.wp-none {
+  background:
+    linear-gradient(135deg, transparent 46%, color-mix(in srgb, var(--text) 22%, transparent) 46% 54%, transparent 54%),
+    var(--surface-dim);
+}
+
+.wp-mist {
+  background:
+    radial-gradient(90% 60% at 14% 6%, #b9dcff, transparent 64%),
+    radial-gradient(80% 55% at 94% 20%, #e2c9ff, transparent 60%),
+    radial-gradient(110% 66% at 50% 104%, #a9e8dc, transparent 60%),
+    linear-gradient(165deg, #eef5ff, #dfeafb 46%, #f2e6f8);
+}
+
+.wp-dusk {
+  background:
+    radial-gradient(80% 55% at 18% 2%, #ffd39d, transparent 64%),
+    radial-gradient(90% 58% at 96% 12%, #ff9fbf, transparent 60%),
+    radial-gradient(110% 70% at 48% 104%, #8f8ce8, transparent 62%),
+    linear-gradient(168deg, #fff1e4, #f7d5df 44%, #c9c4f2);
+}
+
+.wp-meadow {
+  background:
+    radial-gradient(85% 55% at 10% 4%, #d8f2a5, transparent 62%),
+    radial-gradient(85% 55% at 96% 14%, #9ee6d2, transparent 60%),
+    radial-gradient(110% 70% at 50% 104%, #7fd0c6, transparent 62%),
+    linear-gradient(165deg, #f1fbe3, #d8f2e3 46%, #c3e7f1);
+}
+
+.wp-custom {
+  background: var(--surface-dim);
+  color: var(--text-2);
+}
+
+.wp-custom[style] {
+  background-color: transparent;
+}
+
+.wp-glyph {
+  display: grid;
+  place-items: center;
+}
+
+.wp-glyph svg {
+  width: 20px;
+  height: 20px;
+}
+
+.wp-check {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  display: none;
+  place-items: center;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 0 0 2px var(--surface), 0 2px 5px rgba(0, 0, 0, 0.25);
+}
+
+.wp-check svg {
+  width: 11px;
+  height: 11px;
+  stroke-width: 2.6;
+}
+
+.wp-option.selected .wp-check {
+  display: grid;
+}
+
+.wp-option.selected .wp-swatch {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 4px var(--accent-soft), 0 3px 8px rgba(20, 16, 40, 0.18);
+}
+
+.wp-name {
+  font-size: 10.5px;
+  font-weight: 550;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wallpaper-actions {
+  padding: 0 12px 12px;
+}
+
+.wallpaper-choose {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  border-radius: 13px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  transition: transform 0.14s var(--ease), background 0.16s var(--ease);
+}
+
+.wallpaper-choose:active {
+  transform: scale(0.98);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.wallpaper-choose svg {
+  width: 17px;
+  height: 17px;
 }
 
 .switch {

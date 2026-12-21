@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <title>Adwa</title>
+    <link rel="stylesheet" href="island.css" />
+  </head>
+  <body>
+    <nav id="island" class="island" aria-label="Browser controls">
+      <button id="backBtn" class="island-btn" type="button" aria-label="Back">
+        <span class="island-glyph" id="backIcon"></span>
+      </button>
+      <button id="forwardBtn" class="island-btn" type="button" aria-label="Forward">
+        <span class="island-glyph" id="forwardIcon"></span>
+      </button>
+      <button id="tabsBtn" class="island-btn" type="button" aria-label="Tabs">
+        <span class="island-glyph" id="tabsIcon"></span>
+        <span id="tabCount" class="island-count" hidden></span>
+      </button>
+      <button id="menuBtn" class="island-btn" type="button" aria-label="Menu">
+        <span class="island-glyph" id="menuIcon"></span>
+      </button>
+    </nav>
+    <script src="icons.js"></script>
+    <script src="island.js"></script>
+  </body>
+</html>
