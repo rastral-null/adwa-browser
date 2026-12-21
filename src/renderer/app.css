@@ -259,6 +259,41 @@ svg {
     var(--bg);
 }
 
+/* ---------------------------------------------------------------- dock shelf */
+
+/* Full-width glass shelf under the floating island: the reserved bottom strip
+   reads as part of the browser chrome instead of an empty dark gap. */
+.dock-shelf {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 84px;
+  z-index: 15;
+  pointer-events: none;
+  background:
+    linear-gradient(128deg, var(--mist-sheen) 0%, transparent 26%, transparent 74%, color-mix(in srgb, var(--accent) 12%, transparent) 100%),
+    radial-gradient(46% 170% at 14% 125%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 66%),
+    radial-gradient(42% 150% at 88% 125%, color-mix(in srgb, var(--private) 18%, transparent), transparent 64%),
+    linear-gradient(180deg, color-mix(in srgb, var(--bg) 70%, var(--surface)) 0%, var(--bg) 58%, color-mix(in srgb, var(--bg) 94%, var(--surface)) 100%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--accent) 28%, var(--hairline)),
+    inset 0 16px 28px -22px color-mix(in srgb, var(--accent) 42%, transparent);
+}
+
+.dock-shelf::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 120px 120px;
+}
+
+body.immersive .dock-shelf {
+  display: none;
+}
+
 /* ---------------------------------------------------------------- top bar */
 
 .topbar {
