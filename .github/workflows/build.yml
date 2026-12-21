@@ -56,6 +56,7 @@ jobs:
         run: ls -lh dist
 
       - name: Upload artifacts
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: adwa-linux-arm64
