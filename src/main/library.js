@@ -8,6 +8,9 @@ const SETTINGS_DEFAULTS = {
   searchEngine: 'duckduckgo',
   adblock: true,
   theme: 'auto',
+  // Accent colour used by the shell and the start page: blue, purple, green,
+  // orange, pink or teal. Purely visual; the theme still decides light/dark.
+  accent: 'blue',
   historyEnabled: true,
   suggestions: true,
   mobileSite: true,

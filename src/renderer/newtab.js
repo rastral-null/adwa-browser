@@ -7,6 +7,7 @@ const t = (key, params) => i18n.t(key, params);
 const els = {
   greeting: document.getElementById('greeting'),
   clock: document.getElementById('clock'),
+  date: document.getElementById('date'),
   searchBox: document.getElementById('searchBox'),
   input: document.getElementById('q'),
   go: document.getElementById('go'),
@@ -50,6 +51,13 @@ function setClock() {
     hour: '2-digit',
     minute: '2-digit'
   });
+  if (els.date) {
+    els.date.textContent = now.toLocaleDateString(i18n.bcp47, {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long'
+    });
+  }
 }
 
 function readyForSearch() {
@@ -171,6 +179,11 @@ async function load() {
   i18n.apply();
   if (!data) return;
 
+  // Follow the accent and OLED choices from Settings on the start page too.
+  document.documentElement.dataset.accent = data.accent || 'blue';
+  document.documentElement.classList.toggle('oled', data.theme === 'oled');
+  setClock();
+
   if (data.greeting) els.greeting.textContent = data.greeting;
   els.engineFoot.textContent = 'Chromium';
 
@@ -191,6 +204,13 @@ async function load() {
   renderQuick(topSites);
   renderRecent(recent);
   els.emptyHint.hidden = topSites.length > 0 || recent.length > 0;
+
+  if (typeof api.onSettings === 'function') {
+    api.onSettings((next) => {
+      if (next.accent) document.documentElement.dataset.accent = next.accent;
+      if (next.theme) document.documentElement.classList.toggle('oled', next.theme === 'oled');
+    });
+  }
 }
 
 setInterval(setClock, 30000);

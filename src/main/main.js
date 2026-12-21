@@ -117,11 +117,15 @@ function userDataPath() {
 }
 
 function windowBackground() {
+  if (settings?.get('theme') === 'oled') return '#000000';
   return nativeTheme.shouldUseDarkColors ? '#1e1e1e' : '#fafafa';
 }
 
 function applyTheme(value) {
-  nativeTheme.themeSource = value === 'light' || value === 'dark' ? value : 'system';
+  // "oled" is a pure-black variant of the dark theme: Chromium still reports a
+  // dark colour scheme, the shell adds the OLED palette on top of it.
+  if (value === 'oled') nativeTheme.themeSource = 'dark';
+  else nativeTheme.themeSource = value === 'light' || value === 'dark' ? value : 'system';
 }
 
 // Language forced by --lang=, ADWA_LANG or the Settings choice; '' = follow the system.
@@ -650,6 +654,8 @@ function newtabData(sender) {
     bookmarks: bookmarks.items.slice(0, 8),
     recent: history.list('', 5),
     searchEngine: engineName(settings.get('searchEngine'), getUiLocale()),
+    accent: settings.get('accent') || 'blue',
+    theme: settings.get('theme') || 'auto',
     greeting: greetingText(),
     locale: getUiLocale(),
     language: getUiLocale(),
@@ -771,6 +777,7 @@ function registerIpc() {
       'searchEngine',
       'adblock',
       'theme',
+      'accent',
       'historyEnabled',
       'suggestions',
       'mobileSite',
@@ -788,6 +795,7 @@ function registerIpc() {
       setUiLocale(resolveLocale());
     }
     broadcast('settings', settings.all());
+    tabs?.pushSettings({ accent: settings.get('accent'), theme: settings.get('theme') });
     notifyState();
     return settings.all();
   });

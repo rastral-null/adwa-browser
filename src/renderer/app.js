@@ -15,6 +15,17 @@ const ENGINES = {
 // Search engines keep their brand names; a few have a local spelling.
 const ENGINE_LOCAL_NAMES = { yandex: { ru: 'Яндекс' } };
 
+// Accent presets shared with the start page stylesheet. Keep the keys in sync
+// with the [data-accent] rules in app.css and newtab.css.
+const ACCENTS = [
+  { key: 'blue', color: '#3584e4' },
+  { key: 'purple', color: '#9141ac' },
+  { key: 'green', color: '#2ec27e' },
+  { key: 'orange', color: '#e66100' },
+  { key: 'pink', color: '#d56199' },
+  { key: 'teal', color: '#00a3ad' }
+];
+
 const state = {
   tabs: [],
   activeId: null,
@@ -100,13 +111,23 @@ const formatBytes = (bytes) => i18n.formatBytes(bytes);
 
 function setMetaTheme() {
   const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const oled = state.settings.theme === 'oled';
   let meta = document.querySelector('meta[name="theme-color"]');
   if (!meta) {
     meta = document.createElement('meta');
     meta.name = 'theme-color';
     document.head.appendChild(meta);
   }
-  meta.setAttribute('content', dark ? '#1e1e1e' : '#fafafa');
+  meta.setAttribute('content', oled ? '#000000' : dark ? '#1e1e1e' : '#fafafa');
+}
+
+function applyAppearance() {
+  const accent = ACCENTS.some((item) => item.key === state.settings.accent)
+    ? state.settings.accent
+    : 'blue';
+  document.documentElement.dataset.accent = accent;
+  document.documentElement.classList.toggle('oled', state.settings.theme === 'oled');
+  setMetaTheme();
 }
 
 function cacheEls() {
@@ -330,6 +351,11 @@ function bindStatic() {
     const themeBtn = event.target.closest('[data-theme-value]');
     if (themeBtn) {
       api.invoke('settings:set', { key: 'theme', value: themeBtn.dataset.themeValue });
+      return;
+    }
+    const accentBtn = event.target.closest('[data-accent-value]');
+    if (accentBtn) {
+      api.invoke('settings:set', { key: 'accent', value: accentBtn.dataset.accentValue });
     }
   });
   els.settingsContent.addEventListener('change', (event) => {
@@ -405,6 +431,7 @@ function subscribe() {
       location.replace(url.href);
       return;
     }
+    applyAppearance();
     renderChrome();
     if (state.overlay === 'settings') renderSettings();
   });
@@ -497,8 +524,8 @@ async function init() {
 }
 
 function applySettings() {
+  applyAppearance();
   renderChrome();
-  setMetaTheme();
   if (state.overlay === 'settings') renderSettings();
 }
 
@@ -1270,10 +1297,31 @@ function renderSettings() {
           <div class="settings-row-title">${esc(t('settings.theme'))}</div>
           <div class="settings-row-sub">${esc(t('settings.themeHint'))}</div>
         </div>
-        <div class="segmented">
-          <button type="button" data-theme-value="auto" class="${theme === 'auto' ? 'selected' : ''}" aria-label="${esc(t('settings.themeAuto'))}">${icon('auto')}</button>
-          <button type="button" data-theme-value="light" class="${theme === 'light' ? 'selected' : ''}" aria-label="${esc(t('settings.themeLight'))}">${icon('sun')}</button>
-          <button type="button" data-theme-value="dark" class="${theme === 'dark' ? 'selected' : ''}" aria-label="${esc(t('settings.themeDark'))}">${icon('moon')}</button>
+        <div class="segmented theme-segmented">
+          <button type="button" data-theme-value="auto" class="${theme === 'auto' ? 'selected' : ''}" aria-label="${esc(t('settings.themeAuto'))}" title="${esc(t('settings.themeAuto'))}">${icon('auto')}</button>
+          <button type="button" data-theme-value="light" class="${theme === 'light' ? 'selected' : ''}" aria-label="${esc(t('settings.themeLight'))}" title="${esc(t('settings.themeLight'))}">${icon('sun')}</button>
+          <button type="button" data-theme-value="dark" class="${theme === 'dark' ? 'selected' : ''}" aria-label="${esc(t('settings.themeDark'))}" title="${esc(t('settings.themeDark'))}">${icon('moon')}</button>
+          <button type="button" data-theme-value="oled" class="${theme === 'oled' ? 'selected' : ''}" aria-label="${esc(t('settings.themeOled'))}" title="${esc(t('settings.themeOled'))}">${icon('dot')}</button>
+        </div>
+      </div>
+      <div class="settings-row accent-row">
+        <div class="settings-row-text">
+          <div class="settings-row-title">${esc(t('settings.accent'))}</div>
+          <div class="settings-row-sub">${esc(t('settings.accentHint'))}</div>
+        </div>
+        <div class="accent-picker" role="radiogroup" aria-label="${esc(t('settings.accent'))}">
+          ${ACCENTS.map(
+            (item) => `<button
+              type="button"
+              class="accent-dot ${(s.accent || 'blue') === item.key ? 'selected' : ''}"
+              data-accent-value="${item.key}"
+              style="--swatch: ${item.color}"
+              role="radio"
+              aria-checked="${(s.accent || 'blue') === item.key}"
+              aria-label="${esc(t(`settings.accent.${item.key}`))}"
+              title="${esc(t(`settings.accent.${item.key}`))}"
+            ></button>`
+          ).join('')}
         </div>
       </div>
     </div>

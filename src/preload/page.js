@@ -19,7 +19,16 @@ function makeBridge(kind) {
       open: (url) => ipcRenderer.invoke('page:navigate', { url }),
       openInNewTab: (url) => ipcRenderer.invoke('page:new-tab', { url }),
       settings: () => ipcRenderer.invoke('settings:get'),
-      setSetting: (key, value) => ipcRenderer.invoke('settings:set', { key, value })
+      setSetting: (key, value) => ipcRenderer.invoke('settings:set', { key, value }),
+      onSettings: (cb) => {
+        ipcRenderer.on('newtab:settings', (_event, next) => {
+          try {
+            cb(next || {});
+          } catch {
+            /* ignore */
+          }
+        });
+      }
     };
   }
   if (kind === 'reader') {

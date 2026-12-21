@@ -676,6 +676,21 @@ class TabManager {
     this.onState(this.state());
   }
 
+  // Keep open start pages in sync with Settings (accent, OLED, greeting
+  // language) without reloading them.
+  pushSettings(payload) {
+    for (const tab of this.tabs.values()) {
+      const isNewTab =
+        tab.url === NEWTAB_URL || (tab.url.startsWith('file://') && tab.url.includes('/newtab.html'));
+      if (!isNewTab || tab.wc.isDestroyed()) continue;
+      try {
+        tab.wc.send('newtab:settings', payload);
+      } catch {
+        /* destroyed */
+      }
+    }
+  }
+
   state() {
     return {
       activeId: this.activeId,
