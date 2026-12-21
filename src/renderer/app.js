@@ -168,6 +168,7 @@ function cacheEls() {
   els.tabsSheet = $('#tabsSheet');
   els.tabsGrid = $('#tabsGrid');
   els.tabsMeta = $('#tabsMeta');
+  els.tabsPager = $('#tabsPager');
   els.newTabBtn = $('#newTabBtn');
   els.newPrivateBtn = $('#newPrivateBtn');
   els.menuSheet = $('#menuSheet');
@@ -308,6 +309,28 @@ function bindStatic() {
     if (!card) return;
     await closeOverlay();
     api.invoke('tab:activate', Number(card.dataset.tabId));
+  });
+  els.tabsGrid.addEventListener(
+    'scroll',
+    () => {
+      if (state.tabsScrollRaf) return;
+      state.tabsScrollRaf = requestAnimationFrame(() => {
+        state.tabsScrollRaf = null;
+        const width = els.tabsGrid.clientWidth || 1;
+        const count = els.tabsGrid.querySelectorAll('.tabs-page').length || 1;
+        const page = Math.max(0, Math.min(count - 1, Math.round(els.tabsGrid.scrollLeft / width)));
+        updateTabsPager(page);
+      });
+    },
+    { passive: true }
+  );
+  els.tabsPager.addEventListener('click', (event) => {
+    const dot = event.target.closest('[data-tabs-page-dot]');
+    if (!dot) return;
+    const page = Number(dot.dataset.tabsPageDot);
+    const width = els.tabsGrid.clientWidth || 1;
+    updateTabsPager(page);
+    els.tabsGrid.scrollTo({ left: page * width, behavior: 'smooth' });
   });
 
   els.menuList.addEventListener('click', (event) => {
@@ -853,7 +876,8 @@ async function submitOmni(value) {
 
 async function openTabs() {
   await openOverlay('tabs', async () => {
-    renderTabsGrid();
+    els.tabsGrid.scrollLeft = 0;
+    renderTabsGrid(true);
     try {
       const thumbs = await api.invoke('tab:thumbnails');
       state.thumbs = { ...state.thumbs, ...(thumbs || {}) };
@@ -864,24 +888,13 @@ async function openTabs() {
   });
 }
 
-function renderTabsGrid() {
-  const tab = activeTab();
-  if (tab) state.backdrop = state.thumbs[tab.id] || state.backdrop;
-  els.tabsMeta.textContent = t('tabs.count', { count: state.tabs.length });
-  if (!state.tabs.length) {
-    els.tabsGrid.innerHTML = '';
-    return;
-  }
-  // Newest first, like every other tab switcher; `item`, not `t`, because `t`
-  // is the translation helper used inside the markup.
-  els.tabsGrid.innerHTML = state.tabs
-    .slice()
-    .reverse()
-    .map((item, index) => {
-      const thumb = state.thumbs[item.id];
-      const letter = esc((item.host || item.title || 'A').trim().charAt(0).toUpperCase() || 'A');
-      return `
-      <button class="tab-card ${item.id === state.activeId ? 'active' : ''} ${item.private ? 'private' : ''}" type="button" data-tab-id="${item.id}" style="animation-delay: ${Math.min(index, 8) * 34}ms">
+const TABS_PER_PAGE = 4;
+
+function tabsCard(item) {
+  const thumb = state.thumbs[item.id];
+  const letter = esc((item.host || item.title || 'A').trim().charAt(0).toUpperCase() || 'A');
+  return `
+      <button class="tab-card ${item.id === state.activeId ? 'active' : ''} ${item.private ? 'private' : ''}" type="button" data-tab-id="${item.id}">
         <span class="tab-frame">
           ${thumb ? `<img class="tab-thumb" src="${thumb}" alt="" />` : `<span class="tab-fallback">${item.private ? icon('mask', 'fallback-mask') : letter}</span>`}
           ${item.private ? `<span class="tab-private-badge">${icon('mask')}${esc(t('tabs.privateBadge'))}</span>` : ''}
@@ -897,8 +910,77 @@ function renderTabsGrid() {
           </span>
         </span>
       </button>`;
-    })
+}
+
+function updateTabsPager(page) {
+  const dots = els.tabsPager.querySelectorAll('.tabs-dot');
+  dots.forEach((dot, index) => {
+    const on = index === page;
+    dot.classList.toggle('active', on);
+    dot.setAttribute('aria-current', on ? 'true' : 'false');
+  });
+  const label = els.tabsPager.querySelector('.tabs-page-label');
+  if (label) label.textContent = `${page + 1} / ${Math.max(1, dots.length)}`;
+}
+
+function renderTabsGrid(preferActive = false) {
+  const tab = activeTab();
+  if (tab) state.backdrop = state.thumbs[tab.id] || state.backdrop;
+  els.tabsMeta.textContent = t('tabs.count', { count: state.tabs.length });
+  if (!state.tabs.length) {
+    els.tabsGrid.innerHTML = '';
+    els.tabsPager.hidden = true;
+    els.tabsPager.innerHTML = '';
+    return;
+  }
+  const previousWidth = els.tabsGrid.clientWidth;
+  const hadPages = els.tabsGrid.querySelectorAll('.tabs-page').length > 0;
+  const previousPage =
+    hadPages && previousWidth > 0 ? Math.round(els.tabsGrid.scrollLeft / previousWidth) : null;
+
+  // Newest first, like every other tab switcher; four cards per page so many
+  // tabs become pages to flip through instead of one ever-shrinking grid.
+  const ordered = state.tabs.slice().reverse();
+  const pages = [];
+  for (let i = 0; i < ordered.length; i += TABS_PER_PAGE) {
+    pages.push(ordered.slice(i, i + TABS_PER_PAGE));
+  }
+  els.tabsGrid.innerHTML = pages
+    .map(
+      (page, index) =>
+        `<div class="tabs-page" data-tabs-page="${index}">${page.map(tabsCard).join('')}</div>`
+    )
     .join('');
+
+  if (pages.length > 1) {
+    els.tabsPager.hidden = false;
+    els.tabsPager.innerHTML = `
+      <div class="tabs-dots" role="tablist" aria-label="${esc(t('tabs.title'))}">
+        ${pages
+          .map(
+            (_, index) =>
+              `<button class="tabs-dot" type="button" role="tab" data-tabs-page-dot="${index}" aria-label="${index + 1}"></button>`
+          )
+          .join('')}
+      </div>
+      <span class="tabs-page-label"></span>`;
+  } else {
+    els.tabsPager.hidden = true;
+    els.tabsPager.innerHTML = '';
+  }
+
+  const activeIndex = ordered.findIndex((item) => item.id === state.activeId);
+  const activePage = activeIndex >= 0 ? Math.floor(activeIndex / TABS_PER_PAGE) : 0;
+  const targetPage =
+    preferActive || previousPage == null
+      ? Math.max(0, Math.min(pages.length - 1, activePage))
+      : Math.max(0, Math.min(pages.length - 1, previousPage));
+
+  requestAnimationFrame(() => {
+    const width = els.tabsGrid.clientWidth || 1;
+    els.tabsGrid.scrollLeft = targetPage * width;
+    updateTabsPager(targetPage);
+  });
 }
 
 /* ------------------------------------------------------------------ menu */
@@ -1178,17 +1260,35 @@ function renderDownloads() {
           : item.state === 'cancelled'
             ? t('download.cancelled')
             : t('download.failed');
+      if (done && item.kind === 'image' && item.thumb) {
+        // Photos get a large preview card, like Chrome's downloads screen.
+        return `
+      <div class="download-card" data-download-id="${item.id}">
+        <button class="download-preview" type="button" data-download-id="${item.id}" data-download-action="open" aria-label="${esc(t('download.open'))}">
+          <img src="${esc(item.thumb)}" alt="" loading="lazy" />
+        </button>
+        <div class="download-card-info">
+          <span class="list-text">
+            <span class="list-title">${esc(item.filename)}</span>
+            <span class="list-sub">${esc(status)}</span>
+          </span>
+          <span class="list-action" data-download-id="${item.id}" data-download-action="open" role="button" aria-label="${esc(t('download.open'))}">${icon('external')}</span>
+        </div>
+      </div>`;
+      }
+      const sub = running || item.state === 'cancelled' ? `${status} · ${size}` : status;
       const action = running
         ? `<span class="list-action danger" data-download-id="${item.id}" data-download-action="cancel" role="button" aria-label="${esc(t('download.cancel'))}">${icon('close')}</span>`
         : done
           ? `<span class="list-action" data-download-id="${item.id}" data-download-action="open" role="button" aria-label="${esc(t('download.open'))}">${icon('external')}</span>`
           : `<span class="list-action" data-download-id="${item.id}" data-download-action="clear" role="button" aria-label="${esc(t('download.remove'))}">${icon('trash')}</span>`;
+      const iconName = done ? (item.kind === 'image' ? 'image' : 'archive') : 'download';
       return `
       <div class="list-row" data-download-id="${item.id}">
-        <span class="list-favicon">${icon(done ? 'archive' : 'download')}</span>
+        <span class="list-favicon">${icon(iconName)}</span>
         <span class="list-text">
           <span class="list-title">${esc(item.filename)}</span>
-          <span class="list-sub">${esc(status)} · ${esc(size)}</span>
+          <span class="list-sub">${esc(sub)}</span>
           ${running ? `<span class="download-progress"><span style="width:${Math.round((item.progress || 0) * 100)}%"></span></span>` : ''}
         </span>
         ${action}

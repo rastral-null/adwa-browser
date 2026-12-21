@@ -170,7 +170,7 @@ svg {
     0 0 0 1px var(--mist-ring),
     inset 0 1px 0 var(--mist-edge),
     inset 0 -1px 0 color-mix(in srgb, var(--accent) 26%, transparent),
-    0 8px 18px var(--mist-shadow),
+    0 6px 13px var(--mist-shadow),
     0 2px 6px color-mix(in srgb, var(--accent) 16%, transparent);
   backdrop-filter: blur(26px) saturate(1.8);
   -webkit-backdrop-filter: blur(26px) saturate(1.8);

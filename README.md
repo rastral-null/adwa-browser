@@ -28,20 +28,22 @@ away — see [Languages](#languages).
   bottom-sheet menus that slide in and out.
 - **Smooth motion everywhere** — iOS-like easing, cascading tab cards, springy
   toasts, a soft fade from the splash screen.
-- **Tabs** — a grid of live page thumbnails; private tabs in a separate session.
+- **Tabs** — live page thumbnails, four per page with swipe-between-pages
+  navigation; private tabs in a separate session.
 - **Ad and tracker blocking** — Ghostery/AdGuard lists, on by default.
 - **Reader mode** — clean article text through Mozilla Readability.
 - **Start page** — clock, search, frequently visited sites, recent history,
   and wallpapers: three built-in scenes or your own photo.
 - **Adwa Mist glass** — the floating bottom island, address bar and sheets share
-  one accent-tinted frosted material with a specular rim, so pages scroll behind
-  the capsule instead of stopping above it.
+  one accent-tinted frosted material with a specular rim; pages end above the
+  island so every element stays visible, and the capsule never covers content.
 - **Gestures** — swipe from the left edge to go back, from the right to go
   forward, pull down to reload.
 - **File uploads** — a built-in touch file picker for `<input type="file">`
   (photos, downloads, folders) that works on Phosh without the crashing GTK
   dialog.
-- **Find in page**, history, bookmarks, downloads, session restore.
+- **Downloads** — saved across restarts, with large photo preview cards.
+- **Find in page**, history, bookmarks, session restore.
 - **Own error pages** — explained in your language, with a clear next step.
 
 ## Screenshots

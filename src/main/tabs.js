@@ -450,13 +450,14 @@ class TabManager {
     // The window does not own the Phosh status bar, so the page never starts at y=0.
     const inset = Math.max(0, Math.round(this.metrics.status || 0));
     const top = hideBars ? inset : Math.max(this.metrics.top, inset);
-    // Pages run all the way to the bottom edge so their content scrolls behind
-    // the floating glass island instead of ending in a box above it.
+    // Leave a clean strip for the floating island: every page element stays
+    // above it and nothing is hidden behind the capsule.
+    const bottom = hideBars ? 0 : Math.max(Number(this.metrics.bottom) || 0, 84);
     return {
       x: 0,
       y: Math.round(top),
       width: Math.round(width),
-      height: Math.max(0, Math.round(height - top))
+      height: Math.max(0, Math.round(height - top - bottom))
     };
   }
 

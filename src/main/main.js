@@ -60,7 +60,7 @@ const ISLAND_HTML = path.join(RENDERER_DIR, 'island.html');
 // The floating bottom bar lives in its own small view so pages can extend to
 // the bottom edge and scroll behind it. Only this rectangle captures touches.
 const ISLAND_VIEW_WIDTH = 236;
-const ISLAND_VIEW_HEIGHT = 96;
+const ISLAND_VIEW_HEIGHT = 84;
 const WALLPAPER_PRESETS = new Set(['none', 'mist', 'dusk', 'meadow']);
 const WALLPAPER_EXT = /\.(jpe?g|png|webp|gif|bmp|avif)$/i;
 const WALLPAPER_MAX_BYTES = 40 * 1024 * 1024;
@@ -99,6 +99,7 @@ let settings = null;
 let history = null;
 let bookmarks = null;
 let sessionStore = null;
+let downloadStore = null;
 let blocker = null;
 let adblockStatus = 'loading';
 let privateSession = null;
@@ -716,7 +717,10 @@ function setupSession(ses) {
       totalBytes: item.getTotalBytes(),
       receivedBytes: 0,
       state: 'progressing',
-      startedAt: Date.now()
+      startedAt: Date.now(),
+      doneAt: null,
+      kind: IMAGE_FILE.test(filename) ? 'image' : 'file',
+      thumb: ''
     };
     downloads.set(id, { item, record });
     item.on('updated', (e, state) => {
@@ -729,6 +733,8 @@ function setupSession(ses) {
       record.state = state;
       record.receivedBytes = item.getReceivedBytes();
       record.doneAt = Date.now();
+      persistDownloads();
+      if (state === 'completed' && record.kind === 'image') makeDownloadThumb(record);
       notifyDownloads();
       broadcast('toast', {
         text:
@@ -737,8 +743,82 @@ function setupSession(ses) {
             : t('download.failed', { name: filename })
       });
     });
+    persistDownloads();
     notifyDownloads();
     broadcast('toast', { text: t('download.start', { name: filename }) });
+  });
+}
+
+const IMAGE_FILE = /\.(jpe?g|png|webp|gif|bmp|avif)$/i;
+const DOWNLOAD_HISTORY_LIMIT = 150;
+
+// Persist the download list (and image thumbnails) so it survives restarts.
+function persistDownloads() {
+  if (!downloadStore) return;
+  const items = [...downloads.values()]
+    .map(({ record }) => ({ ...record }))
+    .sort((a, b) => b.startedAt - a.startedAt)
+    .slice(0, DOWNLOAD_HISTORY_LIMIT);
+  downloadStore.replace({ items });
+}
+
+function hydrateDownloads() {
+  const items = downloadStore ? downloadStore.get('items') : null;
+  if (!Array.isArray(items)) return;
+  let maxId = 0;
+  for (const raw of items) {
+    if (!raw || typeof raw !== 'object') continue;
+    const id = Number(raw.id) || 0;
+    if (!id || downloads.has(id)) continue;
+    const state =
+      raw.state === 'completed' || raw.state === 'cancelled' || raw.state === 'failed'
+        ? raw.state
+        : 'failed';
+    const record = {
+      id,
+      filename: String(raw.filename || 'download'),
+      savePath: String(raw.savePath || ''),
+      url: String(raw.url || ''),
+      totalBytes: Number(raw.totalBytes) || 0,
+      receivedBytes: Number(raw.receivedBytes) || 0,
+      state,
+      startedAt: Number(raw.startedAt) || Date.now(),
+      doneAt: Number(raw.doneAt) || null,
+      kind: raw.kind === 'image' ? 'image' : 'file',
+      thumb: typeof raw.thumb === 'string' ? raw.thumb : ''
+    };
+    downloads.set(id, { item: null, record });
+    maxId = Math.max(maxId, id);
+  }
+  downloadSeq = Math.max(downloadSeq, maxId + 1);
+}
+
+function makeDownloadThumb(record) {
+  if (!record || record.thumb || !record.savePath) return;
+  setImmediate(() => {
+    try {
+      if (!fs.existsSync(record.savePath)) return;
+      const image = nativeImage.createFromPath(record.savePath);
+      if (image.isEmpty()) return;
+      const size = image.getSize();
+      const max = 640;
+      const scale = Math.min(1, max / Math.max(size.width || 1, size.height || 1));
+      const resized =
+        scale < 1
+          ? image.resize({
+              width: Math.max(1, Math.round(size.width * scale)),
+              height: Math.max(1, Math.round(size.height * scale)),
+              quality: 'good'
+            })
+          : image;
+      const jpeg = resized.toJPEG(72);
+      if (!jpeg.length) return;
+      record.thumb = `data:image/jpeg;base64,${jpeg.toString('base64')}`;
+      persistDownloads();
+      notifyDownloads();
+    } catch {
+      /* keep the plain file row */
+    }
   });
 }
 
@@ -1187,15 +1267,20 @@ function registerIpc() {
     const entry = downloads.get(Number(payload.id));
     if (!entry) return false;
     const { item, record } = entry;
-    if (payload.action === 'cancel') item.cancel();
-    else if (payload.action === 'pause') item.pause();
-    else if (payload.action === 'resume' && item.canResume()) item.resume();
-    else if (payload.action === 'open') {
-      await shell.openPath(record.savePath);
+    if (payload.action === 'cancel') {
+      if (item) item.cancel();
+    } else if (payload.action === 'pause') {
+      if (item) item.pause();
+    } else if (payload.action === 'resume') {
+      if (item && item.canResume()) item.resume();
+    } else if (payload.action === 'open') {
+      const error = await shell.openPath(record.savePath);
+      if (error) broadcast('toast', { text: t('download.failed', { name: record.filename }) });
     } else if (payload.action === 'show') {
       shell.showItemInFolder(record.savePath);
     } else if (payload.action === 'clear') {
       downloads.delete(Number(payload.id));
+      persistDownloads();
       notifyDownloads();
     }
     return true;
@@ -1515,6 +1600,8 @@ app.whenReady().then(() => {
   history = new History(userDataPath());
   bookmarks = new Bookmarks(userDataPath());
   sessionStore = new JsonStore(path.join(userDataPath(), 'session.json'), { tabs: [], activeUrl: null });
+  downloadStore = new JsonStore(path.join(userDataPath(), 'downloads.json'), { items: [] });
+  hydrateDownloads();
 
   nativeTheme.themeSource = 'system';
   applyTheme(settings.get('theme') || 'auto');
@@ -1547,6 +1634,7 @@ app.on('before-quit', () => {
     settings.store.flush();
     history.store.flush();
     bookmarks.store.flush();
+    downloadStore?.flush();
   } catch {
     /* ignore */
   }
