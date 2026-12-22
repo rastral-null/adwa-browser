@@ -47,29 +47,6 @@ away — see [Languages](#languages).
 - **Find in page**, history, bookmarks, session restore.
 - **Own error pages** — explained in your language, with a clear next step.
 
-## Screenshots
-
-<p align="center">
-  <img src="build/screenshot-newtab.png" width="19%" alt="Start page" />
-  <img src="build/screenshot-omnibox.png" width="19%" alt="Address bar" />
-  <img src="build/screenshot-tabs.png" width="19%" alt="Tabs" />
-  <img src="build/screenshot-menu.png" width="19%" alt="Menu" />
-  <img src="build/screenshot-reader.png" width="19%" alt="Reader mode" />
-</p>
-<p align="center">
-  <img src="build/screenshot-error.png" width="19%" alt="Error page" />
-</p>
-<p align="center">
-  <img src="build/ru/screenshot-newtab.png" width="19%" alt="Стартовая страница" />
-  <img src="build/ru/screenshot-omnibox.png" width="19%" alt="Адресная строка" />
-  <img src="build/ru/screenshot-tabs.png" width="19%" alt="Вкладки" />
-  <img src="build/ru/screenshot-menu.png" width="19%" alt="Меню" />
-  <img src="build/ru/screenshot-reader.png" width="19%" alt="Режим чтения" />
-</p>
-<p align="center">
-  <img src="build/ru/screenshot-error.png" width="19%" alt="Страница ошибки" />
-</p>
-
 ## Install
 
 Prebuilt **aarch64** packages are produced by GitHub Actions and attached to
