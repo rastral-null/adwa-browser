@@ -44,6 +44,8 @@ away — see [Languages](#languages).
   (photos, downloads, folders) that works on Phosh without the crashing GTK
   dialog.
 - **Downloads** — saved across restarts, with large photo preview cards.
+- **Default browser** — registers for `http`, `https` and HTML files, accepts
+  links from other apps, and can be set as default from Settings → Behaviour.
 - **Find in page**, history, bookmarks, session restore.
 - **Own error pages** — explained in your language, with a clear next step.
 

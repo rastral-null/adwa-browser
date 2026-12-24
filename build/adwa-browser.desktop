@@ -9,4 +9,4 @@ Icon=adwa-browser
 StartupWMClass=adwa-browser
 Categories=Network;WebBrowser;
 Keywords=browser;web;internet;adwaita;phosh;
-MimeType=text/html;application/xhtml+xml;
+MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;application/xhtml+xml;

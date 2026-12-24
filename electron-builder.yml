@@ -43,6 +43,8 @@ linux:
       Categories: Network;WebBrowser;
       Keywords: browser;web;internet;adwaita;phosh;
   mimeTypes:
+    - x-scheme-handler/http
+    - x-scheme-handler/https
     - text/html
     - application/xhtml+xml
 appImage:

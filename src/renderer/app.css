@@ -621,6 +621,23 @@ body.immersive .bottombar {
   color: var(--destructive);
 }
 
+.default-browser-check {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.default-browser-check svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.4;
+}
+
 /* ---------------------------------------------------------------- overlay */
 
 .backdrop {

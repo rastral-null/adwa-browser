@@ -47,6 +47,7 @@ const state = {
   backdrop: '',
   customWallpaper: '',
   pickingWallpaper: false,
+  defaultBrowser: null,
   toastTimer: null,
   measureRaf: null
 };
@@ -388,7 +389,23 @@ function bindStatic() {
       api.invoke('settings:set', { key: 'wallpaper', value: wpBtn.dataset.wallpaperValue });
       return;
     }
-    if (event.target.closest('[data-wallpaper-pick]')) chooseWallpaper();
+    if (event.target.closest('[data-wallpaper-pick]')) {
+      chooseWallpaper();
+      return;
+    }
+    const defaultBtn = event.target.closest('[data-set-default-browser]');
+    if (defaultBtn) {
+      defaultBtn.disabled = true;
+      api
+        .invoke('browser:set-default')
+        .then((info) => {
+          if (info) state.defaultBrowser = info;
+          if (state.overlay === 'settings') renderSettings();
+        })
+        .catch(() => {
+          if (state.overlay === 'settings') renderSettings();
+        });
+    }
   });
   els.settingsContent.addEventListener('change', (event) => {
     const select = event.target.closest('[data-key]');
@@ -1360,6 +1377,7 @@ async function chooseWallpaper() {
 
 async function openSettings(scrollAbout = false) {
   state.customWallpaper = await api.invoke('wallpaper:preview').catch(() => '');
+  state.defaultBrowser = await api.invoke('browser:default').catch(() => null);
   await openOverlay('settings', async () => {
     renderSettings();
     if (scrollAbout) {
@@ -1514,6 +1532,23 @@ function renderSettings() {
 
     <div class="settings-group-label">${esc(t('settings.behavior'))}</div>
     <div class="settings-group">
+      <div class="settings-row">
+        <div class="settings-row-text">
+          <div class="settings-row-title">${esc(t('settings.defaultBrowser'))}</div>
+          <div class="settings-row-sub">${esc(
+            state.defaultBrowser?.isDefault
+              ? t('settings.defaultBrowserIsDefault')
+              : state.defaultBrowser?.currentName
+                ? t('settings.defaultBrowserCurrent', { name: state.defaultBrowser.currentName })
+                : t('settings.defaultBrowserNone')
+          )}</div>
+        </div>
+        ${
+          state.defaultBrowser?.isDefault
+            ? `<span class="default-browser-check" aria-hidden="true">${icon('check')}</span>`
+            : `<button class="text-btn" type="button" data-set-default-browser>${esc(t('settings.defaultBrowserSet'))}</button>`
+        }
+      </div>
       <div class="settings-row">
         <div class="settings-row-text">
           <div class="settings-row-title">${esc(t('settings.language'))}</div>

@@ -2,6 +2,7 @@
 
 const path = require('path');
 const fs = require('fs');
+const { execFile } = require('child_process');
 const {
   app,
   BrowserWindow,
@@ -65,6 +66,13 @@ const WALLPAPER_PRESETS = new Set(['none', 'mist', 'dusk', 'meadow']);
 const WALLPAPER_EXT = /\.(jpe?g|png|webp|gif|bmp|avif)$/i;
 const WALLPAPER_MAX_BYTES = 40 * 1024 * 1024;
 const PRIVATE_PARTITION = 'adwa-private';
+const DEFAULT_BROWSER_DESKTOP = 'adwa-browser.desktop';
+const BROWSER_MIMES = [
+  'x-scheme-handler/http',
+  'x-scheme-handler/https',
+  'text/html',
+  'application/xhtml+xml'
+];
 const isWayland = !!(process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === 'wayland');
 
 if (isWayland) {
@@ -79,16 +87,53 @@ app.commandLine.appendSwitch('autoplay-policy', 'user-gesture-required');
 
 app.setName('Adwa');
 
+// URLs handed to Adwa by the desktop (default browser launch / clicking links).
+function extractLaunchUrls(argv = []) {
+  const urls = [];
+  for (const raw of argv) {
+    if (typeof raw !== 'string') continue;
+    const value = raw.trim();
+    if (!/^https?:\/\//i.test(value)) continue;
+    try {
+      const parsed = new URL(value);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') urls.push(parsed.href);
+    } catch {
+      /* not a URL */
+    }
+  }
+  return urls;
+}
+
+let pendingLaunchUrls = extractLaunchUrls(process.argv);
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    if (mainWindow) {
+  app.on('second-instance', (event, commandLine = []) => {
+    const urls = extractLaunchUrls(commandLine);
+    if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
       mainWindow.focus();
     }
+    if (!urls.length) return;
+    if (tabs) openLaunchUrls(urls);
+    else pendingLaunchUrls.push(...urls);
   });
+}
+
+function openLaunchUrls(urls) {
+  if (!tabs || !urls.length) return;
+  let reuseNewTab = !!(tabs.active && tabs.active.url === NEWTAB_URL);
+  for (const url of urls) {
+    if (reuseNewTab && tabs.active) {
+      tabs.load(tabs.active, url);
+      reuseNewTab = false;
+    } else {
+      tabs.create({ url, activate: true });
+    }
+  }
 }
 
 let mainWindow = null;
@@ -439,6 +484,10 @@ function createWindow() {
   });
 
   restoreOrCreateTabs();
+  if (pendingLaunchUrls.length) {
+    const urls = pendingLaunchUrls.splice(0);
+    openLaunchUrls(urls);
+  }
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -653,7 +702,12 @@ function restoreOrCreateTabs() {
       }
     }
   }
-  if (!restored) tabs.create();
+  if (!restored) {
+    // A URL passed on the command line (opening Adwa as the default browser)
+    // is loaded straight into the first tab instead of flashing a new tab.
+    const first = pendingLaunchUrls.shift();
+    tabs.create({ url: first || NEWTAB_URL });
+  }
 }
 
 function saveSession() {
@@ -932,6 +986,64 @@ function greetingText() {
   if (hour < 12) return t('greeting.morning');
   if (hour < 18) return t('greeting.day');
   return t('greeting.evening');
+}
+
+// ---- default browser -------------------------------------------------------
+function runCommand(file, args) {
+  return new Promise((resolve) => {
+    try {
+      execFile(file, args, { timeout: 5000 }, (error, stdout) => {
+        resolve({ ok: !error, stdout: String(stdout || '').trim(), error: error ? String(error.message || error) : '' });
+      });
+    } catch (err) {
+      resolve({ ok: false, stdout: '', error: String(err) });
+    }
+  });
+}
+
+function desktopId(value) {
+  return String(value || '').trim().split('/').pop().toLowerCase();
+}
+
+function prettyDesktopName(id) {
+  const base = String(id || '').trim().split('/').pop();
+  if (!base) return '';
+  let name = base.replace(/\.desktop$/i, '');
+  if (/^org\.gnome\./i.test(name)) name = name.replace(/^org\.gnome\./i, '');
+  name = name.replace(/[-_.]+/g, ' ').trim();
+  return name ? name.charAt(0).toUpperCase() + name.slice(1) : '';
+}
+
+async function getDefaultBrowserInfo() {
+  const http = await runCommand('xdg-mime', ['query', 'default', 'x-scheme-handler/http']);
+  const https = await runCommand('xdg-mime', ['query', 'default', 'x-scheme-handler/https']);
+  const current = http.stdout || https.stdout || '';
+  const isDefault =
+    desktopId(http.stdout) === DEFAULT_BROWSER_DESKTOP &&
+    (!https.stdout || desktopId(https.stdout) === DEFAULT_BROWSER_DESKTOP);
+  return {
+    isDefault,
+    current,
+    currentName: prettyDesktopName(current),
+    desktop: DEFAULT_BROWSER_DESKTOP
+  };
+}
+
+async function setDefaultBrowser() {
+  await runCommand('xdg-settings', ['set', 'default-web-browser', DEFAULT_BROWSER_DESKTOP]);
+  for (const mime of BROWSER_MIMES) {
+    await runCommand('xdg-mime', ['default', DEFAULT_BROWSER_DESKTOP, mime]);
+  }
+  let info = await getDefaultBrowserInfo();
+  if (!info.isDefault) {
+    // Some minimal desktops lack a working xdg-mime helper; gio writes the
+    // same mimeapps.list database directly.
+    for (const mime of BROWSER_MIMES) {
+      await runCommand('gio', ['mime', mime, DEFAULT_BROWSER_DESKTOP]);
+    }
+    info = await getDefaultBrowserInfo();
+  }
+  return info;
 }
 
 function registerIpc() {
@@ -1345,6 +1457,19 @@ function registerIpc() {
   });
 
   ipcMain.handle('app:info', () => appInfo());
+
+  ipcMain.handle('browser:default', (event) => {
+    if (!mainWindow || event.sender !== mainWindow.webContents) return null;
+    return getDefaultBrowserInfo();
+  });
+
+  ipcMain.handle('browser:set-default', async (event) => {
+    if (!mainWindow || event.sender !== mainWindow.webContents) return null;
+    const info = await setDefaultBrowser();
+    if (info.isDefault) broadcast('toast', { text: t('toast.defaultBrowserSet') });
+    else broadcast('toast', { text: t('toast.defaultBrowserFailed') });
+    return info;
+  });
 
   ipcMain.handle('app:open-external', (event, url) => {
     if (/^https?:/i.test(url)) shell.openExternal(url);

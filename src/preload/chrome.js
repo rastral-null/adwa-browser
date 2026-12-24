@@ -27,6 +27,8 @@ const INVOKE_CHANNELS = new Set([
   'downloads:list',
   'downloads:action',
   'app:info',
+  'browser:default',
+  'browser:set-default',
   'files:list',
   'files:pick',
   'files:cancel',
