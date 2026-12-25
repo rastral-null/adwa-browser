@@ -129,7 +129,11 @@ function applyAppearance() {
     ? state.settings.accent
     : 'blue';
   document.documentElement.dataset.accent = accent;
-  document.documentElement.classList.toggle('oled', state.settings.theme === 'oled');
+  document.documentElement.classList.toggle(
+    'oled',
+    state.settings.theme === 'oled'
+  );
+  document.body.classList.toggle('toolbar-bottom', state.settings.toolbarPosition === 'bottom');
   setMetaTheme();
 }
 
@@ -393,6 +397,14 @@ function bindStatic() {
       chooseWallpaper();
       return;
     }
+    const toolbarBtn = event.target.closest('[data-toolbar-position]');
+    if (toolbarBtn) {
+      api.invoke('settings:set', {
+        key: 'toolbarPosition',
+        value: toolbarBtn.dataset.toolbarPosition
+      });
+      return;
+    }
     const defaultBtn = event.target.closest('[data-set-default-browser]');
     if (defaultBtn) {
       defaultBtn.disabled = true;
@@ -482,6 +494,7 @@ function subscribe() {
     }
     applyAppearance();
     renderChrome();
+    measure();
     if (state.overlay === 'settings') renderSettings();
   });
 
@@ -647,6 +660,7 @@ function renderChrome() {
 }
 
 function statusInset() {
+  if (document.body.classList.contains('toolbar-bottom')) return 0;
   const top = els.topbar.getBoundingClientRect().top;
   return top > 0 ? top : 0;
 }
@@ -655,13 +669,22 @@ function measure() {
   if (state.measureRaf) return;
   state.measureRaf = requestAnimationFrame(() => {
     state.measureRaf = null;
-    const topbarHeight = els.topbar.getBoundingClientRect().height;
-    els.findbar.style.top = `${topbarHeight}px`;
-    let top = topbarHeight;
-    if (state.findOpen && !els.findbar.hidden) {
-      top += els.findbar.getBoundingClientRect().height;
+    const bottomMode = document.body.classList.contains('toolbar-bottom');
+    const topbarRect = els.topbar.getBoundingClientRect();
+    const topbarHeight = topbarRect.height;
+    els.findbar.style.top = bottomMode ? '0px' : `${topbarHeight}px`;
+    const findHeight =
+      state.findOpen && !els.findbar.hidden ? els.findbar.getBoundingClientRect().height : 0;
+    let top;
+    let bottom;
+    if (bottomMode) {
+      // Page runs from the very top down to the bottom address bar.
+      top = findHeight;
+      bottom = Math.max(0, window.innerHeight - topbarRect.top);
+    } else {
+      top = topbarHeight + findHeight;
+      bottom = window.innerHeight - els.bottombar.getBoundingClientRect().top;
     }
-    const bottom = window.innerHeight - els.bottombar.getBoundingClientRect().top;
     state.pageBox = { top, bottom };
     api.invoke('ui:metrics', { top, bottom, status: statusInset() });
   });
@@ -1503,6 +1526,16 @@ function renderSettings() {
               title="${esc(t(`settings.accent.${item.key}`))}"
             ></button>`
           ).join('')}
+        </div>
+      </div>
+      <div class="settings-row">
+        <div class="settings-row-text">
+          <div class="settings-row-title">${esc(t('settings.toolbarPosition'))}</div>
+          <div class="settings-row-sub">${esc(t('settings.toolbarPositionHint'))}</div>
+        </div>
+        <div class="segmented toolbar-segmented" role="radiogroup" aria-label="${esc(t('settings.toolbarPosition'))}">
+          <button type="button" data-toolbar-position="top" class="${(s.toolbarPosition || 'top') === 'top' ? 'selected' : ''}" role="radio" aria-checked="${(s.toolbarPosition || 'top') === 'top'}">${esc(t('settings.toolbarTop'))}</button>
+          <button type="button" data-toolbar-position="bottom" class="${s.toolbarPosition === 'bottom' ? 'selected' : ''}" role="radio" aria-checked="${s.toolbarPosition === 'bottom'}">${esc(t('settings.toolbarBottom'))}</button>
         </div>
       </div>
     </div>

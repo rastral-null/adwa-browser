@@ -13,6 +13,8 @@ const SETTINGS_DEFAULTS = {
   accent: 'blue',
   // Start page wallpaper: none, a built-in preset or 'custom' (user image).
   wallpaper: 'none',
+  // Where the address bar lives: 'top' (classic) or 'bottom' above the island.
+  toolbarPosition: 'top',
   historyEnabled: true,
   suggestions: true,
   mobileSite: true,

@@ -34,6 +34,8 @@ away — see [Languages](#languages).
 - **Reader mode** — clean article text through Mozilla Readability.
 - **Start page** — clock, search, frequently visited sites, recent history,
   and wallpapers: three built-in scenes or your own photo.
+- **Address bar on top or bottom** — choose the classic top position or a
+  bottom bar directly above the floating capsule in Settings → Appearance.
 - **Adwa Mist glass** — the wide floating bottom capsule, address bar and sheets
   share one accent-tinted frosted material with a specular rim; pages end above
   it so every element stays visible. The capsule holds back, forward, home,

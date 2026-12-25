@@ -84,6 +84,9 @@ if (isWayland) {
 app.commandLine.appendSwitch('touch-events', 'enabled');
 app.commandLine.appendSwitch('enable-smooth-scrolling');
 app.commandLine.appendSwitch('autoplay-policy', 'user-gesture-required');
+// Share renderer processes between tabs of the same site to keep memory use
+// lower on phones with many tabs open.
+app.commandLine.appendSwitch('process-per-site');
 
 app.setName('Adwa');
 
@@ -1168,6 +1171,7 @@ function registerIpc() {
       'theme',
       'accent',
       'wallpaper',
+      'toolbarPosition',
       'historyEnabled',
       'suggestions',
       'mobileSite',
@@ -1180,6 +1184,9 @@ function registerIpc() {
       if (!WALLPAPER_PRESETS.has(value) && !(value === 'custom' && customWallpaperFile())) {
         return settings.all();
       }
+    }
+    if (payload.key === 'toolbarPosition' && payload.value !== 'top' && payload.value !== 'bottom') {
+      return settings.all();
     }
     settings.set(payload.key, payload.value);
     if (payload.key === 'theme') {
