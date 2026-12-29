@@ -275,8 +275,110 @@ installLongPressMenu();
  * Touch gestures:
  *  - swipe right from the left edge  -> back
  *  - swipe left from the right edge  -> forward
- *  - pull down at the top of a page  -> reload
+ *  - pull down at the top of a page  -> reload (with a progress indicator)
  */
+
+/* Pull-to-refresh indicator: a small glass disc with a progress ring that
+   fills as the page is pulled down, turns green and bumps at the trigger
+   point (with a short vibration), then spins while the page reloads. */
+const PULL_TRIGGER = 110;
+let pullEl = null;
+let pullRing = null;
+let pullArrow = null;
+let pullReady = false;
+let pullHideTimer = null;
+
+function ensurePullUi() {
+  if (pullEl || !document.body) return;
+  pullEl = document.createElement('div');
+  pullEl.className = 'adwa-pull';
+  pullEl.setAttribute('aria-hidden', 'true');
+  pullEl.innerHTML =
+    '<svg viewBox="0 0 46 46">' +
+    '<circle class="adwa-pull-track" cx="23" cy="23" r="17.5" pathLength="100"/>' +
+    '<circle class="adwa-pull-ring" cx="23" cy="23" r="17.5" pathLength="100"/>' +
+    '</svg>' +
+    '<svg class="adwa-pull-arrow" viewBox="0 0 24 24">' +
+    '<path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/>' +
+    '</svg>';
+  pullRing = pullEl.querySelector('.adwa-pull-ring');
+  pullArrow = pullEl.querySelector('.adwa-pull-arrow');
+  if (!document.getElementById('adwa-pull-style')) {
+    const style = document.createElement('style');
+    style.id = 'adwa-pull-style';
+    style.textContent = [
+      '.adwa-pull{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));left:50%;',
+      'z-index:2147483647;width:46px;height:46px;margin-left:-23px;border-radius:50%;',
+      'background:rgba(28,27,33,.86);box-shadow:0 6px 20px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.3);',
+      'opacity:0;transform:translateY(-64px) scale(.5);pointer-events:none;',
+      'will-change:transform,opacity}',
+      '.adwa-pull.adwa-pull-show{opacity:1;transform:translateY(0) scale(1)}',
+      '.adwa-pull.adwa-pull-out{opacity:0;transform:translateY(-64px) scale(.5)}',
+      '.adwa-pull.adwa-pull-show,.adwa-pull.adwa-pull-out{',
+      'transition:transform .22s cubic-bezier(.22,.9,.28,1),opacity .16s ease}',
+      '.adwa-pull>svg{position:absolute;inset:0;width:100%;height:100%}',
+      '.adwa-pull-track{fill:none;stroke:rgba(255,255,255,.16);stroke-width:3}',
+      '.adwa-pull-ring{fill:none;stroke:#78aeed;stroke-width:3;stroke-linecap:round;',
+      'stroke-dasharray:100 100;stroke-dashoffset:100;',
+      'transform:rotate(-90deg);transform-origin:50% 50%}',
+      '.adwa-pull-arrow{fill:none;stroke:#c8c3d4;stroke-width:2.2;',
+      'stroke-linecap:round;stroke-linejoin:round}',
+      '.adwa-pull.adwa-pull-ready .adwa-pull-ring{stroke:#57c99a}',
+      '.adwa-pull.adwa-pull-ready .adwa-pull-arrow{stroke:#57c99a}',
+      '.adwa-pull.adwa-pull-ready{animation:adwa-pull-bump .2s cubic-bezier(.22,.9,.28,1)}',
+      '.adwa-pull.adwa-pull-spin .adwa-pull-arrow{',
+      'animation:adwa-pull-spin .8s linear infinite;transform:none !important}',
+      '@keyframes adwa-pull-spin{to{transform:rotate(360deg)}}',
+      '@keyframes adwa-pull-bump{50%{transform:translateY(0) scale(1.12)}}'
+    ].join('');
+    (document.head || document.documentElement).appendChild(style);
+  }
+  document.body.appendChild(pullEl);
+}
+
+function updatePullUi(dy) {
+  ensurePullUi();
+  if (!pullEl) return;
+  if (pullHideTimer) {
+    clearTimeout(pullHideTimer);
+    pullHideTimer = null;
+  }
+  const progress = Math.max(0, Math.min(dy / PULL_TRIGGER, 1));
+  pullRing.style.strokeDashoffset = String(100 - progress * 100);
+  pullArrow.style.transform = `rotate(${progress * 180}deg)`;
+  const ready = progress >= 1;
+  if (ready !== pullReady) {
+    pullReady = ready;
+    pullEl.classList.toggle('adwa-pull-ready', ready);
+    // A short buzz marks the exact point where letting go reloads.
+    try {
+      if (ready && navigator.vibrate) navigator.vibrate(12);
+    } catch {
+      /* ignore */
+    }
+  }
+  pullEl.classList.add('adwa-pull-show');
+  pullEl.classList.remove('adwa-pull-out');
+}
+
+function finishPullUi(fire) {
+  if (!pullEl) return;
+  if (pullHideTimer) clearTimeout(pullHideTimer);
+  if (fire) pullEl.classList.add('adwa-pull-spin');
+  else {
+    pullEl.classList.remove('adwa-pull-show');
+    pullEl.classList.add('adwa-pull-out');
+  }
+  pullHideTimer = setTimeout(() => {
+    if (pullEl) pullEl.remove();
+    pullEl = null;
+    pullRing = null;
+    pullArrow = null;
+    pullReady = false;
+    pullHideTimer = null;
+  }, fire ? 450 : 260);
+}
+
 function installGestures() {
   if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
 
@@ -336,6 +438,8 @@ function installGestures() {
         }
       }
 
+      if (mode === 'pull') updatePullUi(Math.max(0, dy));
+
       if (mode && event.cancelable) event.preventDefault();
     },
     { capture: true, passive: false }
@@ -351,7 +455,9 @@ function installGestures() {
           ipcRenderer.send('page:gesture', { type: mode });
         }
       } else if (mode === 'pull') {
-        if (dy > 110 && scroll <= 2) {
+        const fire = dy > 110 && scroll <= 2;
+        finishPullUi(fire);
+        if (fire) {
           ipcRenderer.send('page:gesture', { type: 'reload' });
         }
       }
@@ -360,7 +466,14 @@ function installGestures() {
     { capture: true, passive: true }
   );
 
-  window.addEventListener('touchcancel', reset, { capture: true, passive: true });
+  window.addEventListener(
+    'touchcancel',
+    () => {
+      if (mode === 'pull') finishPullUi(false);
+      reset();
+    },
+    { capture: true, passive: true }
+  );
 }
 
 installGestures();

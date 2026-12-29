@@ -115,13 +115,17 @@ const formatBytes = (bytes) => i18n.formatBytes(bytes);
 function setMetaTheme() {
   const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
   const oled = state.settings.theme === 'oled';
+  const graphite = state.settings.theme === 'graphite';
   let meta = document.querySelector('meta[name="theme-color"]');
   if (!meta) {
     meta = document.createElement('meta');
     meta.name = 'theme-color';
     document.head.appendChild(meta);
   }
-  meta.setAttribute('content', oled ? '#000000' : dark ? '#1e1e1e' : '#fafafa');
+  meta.setAttribute(
+    'content',
+    oled ? '#000000' : graphite ? '#26262b' : dark ? '#1e1e1e' : '#fafafa'
+  );
 }
 
 function applyAppearance() {
@@ -132,6 +136,10 @@ function applyAppearance() {
   document.documentElement.classList.toggle(
     'oled',
     state.settings.theme === 'oled'
+  );
+  document.documentElement.classList.toggle(
+    'graphite',
+    state.settings.theme === 'graphite'
   );
   document.body.classList.toggle('toolbar-bottom', state.settings.toolbarPosition === 'bottom');
   setMetaTheme();
@@ -1506,6 +1514,7 @@ function renderSettings() {
           <button type="button" data-theme-value="light" class="${theme === 'light' ? 'selected' : ''}" aria-label="${esc(t('settings.themeLight'))}" title="${esc(t('settings.themeLight'))}">${icon('sun')}</button>
           <button type="button" data-theme-value="dark" class="${theme === 'dark' ? 'selected' : ''}" aria-label="${esc(t('settings.themeDark'))}" title="${esc(t('settings.themeDark'))}">${icon('moon')}</button>
           <button type="button" data-theme-value="oled" class="${theme === 'oled' ? 'selected' : ''}" aria-label="${esc(t('settings.themeOled'))}" title="${esc(t('settings.themeOled'))}">${icon('dot')}</button>
+          <button type="button" data-theme-value="graphite" class="${theme === 'graphite' ? 'selected' : ''}" aria-label="${esc(t('settings.themeGraphite'))}" title="${esc(t('settings.themeGraphite'))}">${icon('layers')}</button>
         </div>
       </div>
       <div class="settings-row accent-row">

@@ -41,11 +41,15 @@ away — see [Languages](#languages).
   it so every element stays visible. The capsule holds back, forward, home,
   reader mode, tabs and menu, and reader mode toggles back to the article.
 - **Gestures** — swipe from the left edge to go back, from the right to go
-  forward, pull down to reload.
+  forward, pull down to reload with a progress ring: it fills as you pull,
+  turns green with a short buzz at the trigger point, then spins while the
+  page reloads.
 - **File uploads** — a built-in touch file picker for `<input type="file">`
   (photos, downloads, folders) that works on Phosh without the crashing GTK
   dialog.
 - **Downloads** — saved across restarts, with large photo preview cards.
+- **Themes** — system, light, dark, pure-black OLED and a neutral Graphite
+  variant of the dark palette.
 - **Default browser** — registers for `http`, `https` and HTML files, accepts
   links from other apps, and can be set as default from Settings → Behaviour.
 - **Find in page**, history, bookmarks, session restore.

@@ -1,5 +1,11 @@
 'use strict';
 
+// Launching from the app icon (phosh/gnome) runs without TMPDIR set, and on
+// this system Chromium's child process launcher then fails to start the GPU
+// process (error 1002), which aborts the whole app. Point TMPDIR at /tmp
+// before Electron spawns anything.
+if (!process.env.TMPDIR) process.env.TMPDIR = '/tmp';
+
 const path = require('path');
 const fs = require('fs');
 const { execFile } = require('child_process');
@@ -312,14 +318,17 @@ function userDataPath() {
 }
 
 function windowBackground() {
-  if (settings?.get('theme') === 'oled') return '#000000';
+  const theme = settings?.get('theme');
+  if (theme === 'oled') return '#000000';
+  if (theme === 'graphite') return '#26262b';
   return nativeTheme.shouldUseDarkColors ? '#1e1e1e' : '#fafafa';
 }
 
 function applyTheme(value) {
-  // "oled" is a pure-black variant of the dark theme: Chromium still reports a
-  // dark colour scheme, the shell adds the OLED palette on top of it.
-  if (value === 'oled') nativeTheme.themeSource = 'dark';
+  // "oled" (pure black) and "graphite" (neutral grey) are variants of the dark
+  // theme: Chromium still reports a dark colour scheme, the shell adds the
+  // variant palette on top of it.
+  if (value === 'oled' || value === 'graphite') nativeTheme.themeSource = 'dark';
   else nativeTheme.themeSource = value === 'light' || value === 'dark' ? value : 'system';
 }
 

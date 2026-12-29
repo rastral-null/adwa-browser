@@ -58,6 +58,7 @@ function applySettings(next = {}) {
   locale = next.locale === 'ru' ? 'ru' : 'en';
   document.documentElement.dataset.accent = next.accent || 'blue';
   document.documentElement.classList.toggle('oled', next.theme === 'oled');
+  document.documentElement.classList.toggle('graphite', next.theme === 'graphite');
   applyLabels();
 }
 

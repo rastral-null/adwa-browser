@@ -46,6 +46,8 @@
     moon: '<path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11Z"/>',
     auto: '<circle cx="12" cy="12" r="9.5"/><path fill="currentColor" stroke="none" d="M12 2.5a9.5 9.5 0 0 1 0 19Z"/>',
     dot: '<circle cx="12" cy="12" r="8" fill="currentColor" stroke="none"/>',
+    layers:
+      '<path d="m12 3.5 9 4.5-9 4.5L3 8Z"/><path d="m4.7 12 7.3 3.7L19.3 12"/><path d="m4.7 16.5 7.3 3.7 7.3-3.7"/>',
     private:
       '<path d="M12 3 4 6.5V12c0 5.2 4 8.5 8 9.8 4-1.3 8-4.6 8-9.8V6.5Z"/><path d="M9.4 10.4c.9-.7 2-.7 2.9 0M11.7 10.4c.9-.7 2-.7 2.9 0"/><path d="M10.5 13.4c.5.5 1 .8 1.5.8s1-.3 1.5-.8"/>',
     refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v5h-5"/>',

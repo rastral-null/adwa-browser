@@ -172,6 +172,33 @@ html.oled {
   --mist-sheen: rgba(255, 255, 255, 0.08);
 }
 
+/* Graphite variant of the dark theme: neutral stone greys instead of the
+   violet-tinted Adwaita dark, so the shell reads as brushed graphite. */
+html.graphite {
+  --bg: #26262b;
+  --surface: #2f2f35;
+  --surface-dim: #3a3a41;
+  --surface-hover: rgba(255, 255, 255, 0.08);
+  --header: rgba(38, 38, 43, 0.92);
+  --text: #f2f2f3;
+  --text-2: #b6b5ba;
+  --text-3: #8a8991;
+  --border: rgba(255, 255, 255, 0.14);
+  --hairline: rgba(255, 255, 255, 0.09);
+  --pill-ring: rgba(255, 255, 255, 0.08);
+  --pill-shadow: rgba(0, 0, 0, 0.4);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.26);
+  --shadow-2: 0 -18px 64px rgba(0, 0, 0, 0.52);
+  --scrim: rgba(12, 12, 14, 0.6);
+  --glass-highlight: rgba(255, 255, 255, 0.14);
+  --glass-shadow: 0 12px 36px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --mist-top: rgba(46, 46, 52, 0.9);
+  --mist-bottom: rgba(32, 32, 37, 0.8);
+  --mist-edge: rgba(255, 255, 255, 0.22);
+  --mist-sheen: rgba(255, 255, 255, 0.1);
+  --mist-shadow: 0 12px 32px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;

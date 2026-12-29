@@ -110,6 +110,16 @@ html.oled {
   --badge-ring: rgba(10, 10, 12, 0.95);
 }
 
+/* Graphite: neutral stone greys, matching the shell's graphite theme. */
+html.graphite {
+  --mist-top: rgba(44, 44, 50, 0.88);
+  --mist-bottom: rgba(31, 31, 36, 0.78);
+  --mist-edge: rgba(255, 255, 255, 0.2);
+  --mist-ring: rgba(255, 255, 255, 0.12);
+  --mist-shadow: rgba(0, 0, 0, 0.6);
+  --badge-ring: rgba(24, 24, 28, 0.95);
+}
+
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
